@@ -12,14 +12,12 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Checkout do núcleo
-        uses: actions/checkout@v4
-        with:
-          repository: ezequielrribeiro/auto-mate
-          path: ../auto-mate
-
       - name: Checkout dos packs
         uses: actions/checkout@v4
+
+      - name: Checkout do núcleo (irmão)
+        shell: pwsh
+        run: git clone --depth 1 https://github.com/ezequielrribeiro/auto-mate.git ../auto-mate
 
       - uses: astral-sh/setup-uv@v6
         with:
