@@ -60,7 +60,7 @@ Executado nesta máquina em 2026-12-01:
 1. **Mapper sem `sqlglot` no runtime**
    ```powershell
    cd C:\projetos\automate-0.1.1-portable
-   .\automate.cmd mapper tasks
+   .\auto-mate.cmd mapper tasks
    # Erro ao executar comando: No module named 'sqlglot'
    ```
    Via MCP (mesmo runtime):
@@ -190,7 +190,7 @@ Dá para validar o fluxo hoje, mas não é durável:
 
 1. Primar o runtime:
    ```powershell
-   C:\projetos\automate-0.1.1-portable\automate.cmd --version
+   C:\projetos\automate-0.1.1-portable\auto-mate.cmd --version
    ```
 2. Instalar as deps do mapper no interpreter do runtime:
    ```powershell
@@ -227,7 +227,7 @@ quebrar ao reinstalar; a portátil continua sem entrypoint MCP.
    portátil (sem depender de `pip install` do núcleo).
 
 **Alternativa mais simples para o OpenCode:** aceitar `--mcp` no
-`Auto-Mate.exe`/`automate.cmd` (branch no `_launcher.py` para
+`Auto-Mate.exe`/`auto-mate.cmd` (branch no `_launcher.py` para
 `-m automate.mcp`). O launcher já injeta `PYTHONPATH`/`AUTOMATE_PACKS`;
 o comando do MCP fica só o exe. O shim `mcp_server.py` continua útil para quem
 aponta direto para um Python.
@@ -340,10 +340,10 @@ dependem de `state/runtime` nem são apagadas por um rebuild do bootstrap.
    py -3 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install --upgrade pip
    .\.venv\Scripts\python.exe -m pip install -r requirements-portable.txt
-   .\automate.cmd --version
-   .\automate.cmd mapper install --skip-docker
+   .\auto-mate.cmd --version
+   .\auto-mate.cmd mapper install --skip-docker
    ```
-   O `automate.cmd` e o `Auto-Mate.exe` já preferem `<root>\.venv`.
+   O `auto-mate.cmd` e o `Auto-Mate.exe` já preferem `<root>\.venv`.
 2. O MCP deve usar `<root>\.venv\Scripts\python.exe`.
 
 Alternativa (sem venv portátil): usar
@@ -451,19 +451,19 @@ Observações:
 
 ```powershell
 $P = "auto-mate"
-.\automate.cmd mapper projects
-.\automate.cmd mapper run env:check --project $P
-.\automate.cmd mapper run code:skeleton --project $P       # incremental
-.\automate.cmd mapper run db:links --project $P            # se houver SQL
+.\auto-mate.cmd mapper projects
+.\auto-mate.cmd mapper run env:check --project $P
+.\auto-mate.cmd mapper run code:skeleton --project $P       # incremental
+.\auto-mate.cmd mapper run db:links --project $P            # se houver SQL
 # com banco:
-.\automate.cmd mapper run db:snapshot --project $P
-.\automate.cmd mapper run knowledge:verify --project $P --json
+.\auto-mate.cmd mapper run db:snapshot --project $P
+.\auto-mate.cmd mapper run knowledge:verify --project $P --json
 ```
 
 Depois instalar os hooks (via CLI/TUI; o MCP bloqueia `write`):
 
 ```powershell
-.\automate.cmd mapper hooks install --project $P
+.\auto-mate.cmd mapper hooks install --project $P
 ```
 
 ---
@@ -658,8 +658,8 @@ lembrar do fluxo. Sem os dois, a skill ainda funciona por correspondência de
 Após as correções da Fase 1:
 
 ```powershell
-.\automate.cmd mapper hooks install --project <slug>
-.\automate.cmd mapper hooks status --project <slug>
+.\auto-mate.cmd mapper hooks install --project <slug>
+.\auto-mate.cmd mapper hooks status --project <slug>
 ```
 
 - `post-commit`/`post-merge` rodam `code:skeleton` em background, com
@@ -678,7 +678,7 @@ LLM) agendado no Task Scheduler:
 $R = "C:\projetos\automate-0.1.1-portable"
 $projects = @("auto-mate", "exemplo-locadora")
 foreach ($p in $projects) {
-    & "$R\automate.cmd" mapper run code:skeleton --project $p --no-clipboard
+    & "$R\auto-mate.cmd" mapper run code:skeleton --project $p --no-clipboard
 }
 ```
 
@@ -725,10 +725,10 @@ $R = "C:\projetos\automate-0.1.1-portable"
 $env:PYTHONPATH = "$R\src"
 $env:AUTOMATE_PACKS = "$R\packs"
 & "$R\.venv\Scripts\python.exe" "$R\mcp_server.py" --selftest
-& "$R\.venv\Scripts\python.exe" -m automate mapper tasks
-& "$R\.venv\Scripts\python.exe" -m automate mapper run env:check --project <slug>
-& "$R\.venv\Scripts\python.exe" -m automate mapper run code:skeleton --project <slug>
-& "$R\.venv\Scripts\python.exe" -m automate mapper run code:brief --symbol <x> --project <slug> --json
+& "$R\.venv\Scripts\python.exe" -m auto-mate /mapper tasks
+& "$R\.venv\Scripts\python.exe" -m auto-mate /mapper run env:check --project <slug>
+& "$R\.venv\Scripts\python.exe" -m auto-mate /mapper run code:skeleton --project <slug>
+& "$R\.venv\Scripts\python.exe" -m auto-mate /mapper run code:brief --symbol <x> --project <slug> --json
 ```
 
 ### 9.3 Teste via OpenCode
@@ -815,7 +815,7 @@ mapeado no Auto-Mate (código legado ou atual, SQL, tabelas). Os mapas ficam em
 ## Ferramentas
 
 - `automate_execute({ command: "/mapper run <task>", params: {...} })`
-  (Code Mode: `tools.automate.execute({...})`).
+  (Code Mode: `tools.automate.automate_execute({...})`).
 - `automate_commands` e `automate_help` para descobrir.
 - Atalhos: `map_projects`, `map_verify`, `map_brief`, `map_search`, `map_read`,
   `map_symbol`, `map_index`.
