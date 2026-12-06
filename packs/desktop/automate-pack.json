@@ -1,0 +1,11 @@
+{
+  "command": "desktop",
+  "package": "automate_pack_desktop",
+  "entry": "automate_pack_desktop.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.1",
+  "description": "Apps, tarefas e métricas no Windows",
+  "platform": "win32",
+  "config_section": "desktop",
+  "source_root": "src"
+}

@@ -1,0 +1,137 @@
+"""Pack /desktop (Windows): apps, task e metrics + guarda de plataforma."""
+
+import json
+import sys
+
+import pytest
+
+from automate.factory import build_executor
+
+
+@pytest.fixture(scope="module")
+def executor():
+    return build_executor()
+
+
+def _run(executor, line):
+    output = executor.execute(line)
+    ok, data = executor.last_result
+    return ok, data, output
+
+
+def test_pack_is_registered(executor):
+    commands = executor.registry.all()
+
+    desktop = commands["/desktop"]
+    assert desktop.manifest.PLATFORM == "win32"
+
+    for old in ("/load-app", "/task", "/metrics-report"):
+        assert old not in commands, old
+
+
+def test_platform_guard_blocks_other_platforms(executor, monkeypatch):
+    monkeypatch.setattr(sys, "platform", "linux")
+
+    ok, data, output = _run(executor, "/desktop apps")
+
+    assert ok is False
+    assert "win32" in data["error"]
+    assert "exige a plataforma" in output
+
+
+def test_apps_requires_an_app(executor):
+    ok, data, _ = _run(executor, "/desktop apps")
+
+    assert ok is False
+    assert data["error"] == "app não informado"
+
+
+def test_apps_rejects_positional_app(executor):
+    ok, data, _ = _run(executor, "/desktop apps chrome")
+
+    assert ok is False
+    assert data["kind"] == "unexpected_argument"
+    assert data["argument"] == "chrome"
+
+
+def test_apps_unknown_workspace_lists_available(tmp_path, monkeypatch):
+    config = tmp_path / "automate.json"
+    monkeypatch.setenv("AUTOMATE_CONFIG", str(config))
+    config.write_text(
+        json.dumps(
+            {
+                "desktop": {
+                    "workspaces": {"dev": {"apps": [{"app": "app-inexistente"}]}}
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    executor = build_executor()
+
+    ok, data, output = _run(executor, "/desktop apps --workspace nao-existe")
+
+    assert ok is False
+    assert "não encontrado" in data["error"]
+    assert "Workspaces disponíveis" in output
+    assert "dev (1 aplicações)" in output
+
+
+def test_apps_workspace_skips_missing_binaries(tmp_path, monkeypatch):
+    config = tmp_path / "automate.json"
+    monkeypatch.setenv("AUTOMATE_CONFIG", str(config))
+    config.write_text(
+        json.dumps(
+            {
+                "desktop": {
+                    "workspaces": {"dev": {"apps": [{"app": "app-inexistente"}]}}
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    executor = build_executor()
+
+    ok, data, output = _run(executor, "/desktop apps --workspace dev")
+
+    assert ok is False
+    assert data["failed"] == ["app-inexistente"]
+    assert data["launched"] == []
+    assert "[SKIP]" in output
+
+
+def test_task_requires_an_action(executor):
+    ok, data, _ = _run(executor, "/desktop task")
+
+    assert ok is False
+    assert data["kind"] == "invalid_action"
+    assert data["actions"] == ["start", "resume", "report", "list"]
+
+
+def test_task_requires_code(executor):
+    ok, data, _ = _run(executor, "/desktop task start")
+
+    assert ok is False
+    assert data["kind"] == "missing_required"
+    assert data["missing"] == ["code"]
+
+
+def test_metrics_without_config_asks_for_file(tmp_path, monkeypatch):
+    config = tmp_path / "automate.json"
+    monkeypatch.setenv("AUTOMATE_CONFIG", str(config))
+    executor = build_executor()
+
+    ok, data, output = _run(executor, "/desktop metrics")
+
+    assert ok is False
+    assert "desktop.metrics_file" in data["error"]
+    assert "automate.json" in output
+
+
+def test_metrics_missing_file_reports_error(executor, tmp_path):
+    missing = tmp_path / "nao-existe.json"
+
+    ok, data, _ = _run(executor, f'/desktop metrics --file "{missing}"')
+
+    assert ok is False
+    assert "arquivo não encontrado" in data["error"]

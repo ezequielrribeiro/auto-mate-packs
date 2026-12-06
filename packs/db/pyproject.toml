@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-db"
+version = "0.1.1"
+description = "Dumps MySQL: otimizaÃ§Ã£o e instalaÃ§Ã£o"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.entry-points."automate.packs"]
+db = "automate_pack_db.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "db"
+description = "Dumps MySQL: otimizaÃ§Ã£o e instalaÃ§Ã£o"
+api = ">=3,<4"
+source_root = "src"

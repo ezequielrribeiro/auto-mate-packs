@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout do núcleo
+        uses: actions/checkout@v4
+        with:
+          repository: ezequielrribeiro/auto-mate
+          path: ../auto-mate
+
+      - name: Checkout dos packs
+        uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Provisionar Python
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Sincronizar workspace e packs
+        run: uv sync --all-packages --python ${{ matrix.python-version }}
+
+      - name: Testes
+        run: uv run --python ${{ matrix.python-version }} python -m pytest tests -q
+
+      - name: Empacotar .matepack
+        run: uv run --python ${{ matrix.python-version }} python scripts/release.py --clean

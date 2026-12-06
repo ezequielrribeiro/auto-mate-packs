@@ -1,0 +1,8 @@
+# Dependências Python do venv do plugin (interpretador de `tools.python`).
+# O CLI em si usa o requirements-mapper.txt da raiz; o instalador instala os dois.
+pyperclip>=1.8
+sqlglot>=30.0
+# Símbolos precisos (wheel nativa, sem compilar). Sem ele o mapper cai para
+# regex e continua funcionando.
+ast-grep-py>=0.38
+pytest>=8.0

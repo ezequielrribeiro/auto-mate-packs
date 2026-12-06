@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-mate-packs"
+version = "1.0.0"
+description = "Packs oficiais do Auto-Mate"
+requires-python = ">=3.10"
+dependencies = ["automate"]
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "build>=1.2",
+  "pyyaml>=6.0",
+  "requests==2.32.3",
+  "beautifulsoup4==4.13.4",
+  "markdownify==1.2.2",
+  "selenium==4.45.0",
+  "pyperclip>=1.8",
+  "sqlglot>=30.0",
+  "ast-grep-py>=0.38",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["packs/*"]
+
+[tool.uv.sources]
+automate = { path = "../auto-mate", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

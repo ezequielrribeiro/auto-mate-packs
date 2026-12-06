@@ -1,0 +1,56 @@
+{
+  "mapper_version": 1,
+  "workspace": "{{WORKSPACE}}",
+  "legacy": {
+    "stack": "php-mysql",
+    "encoding": "utf-8",
+    "repo_path": "{{PLUGIN_ROOT}}/fixture/exemplo-locadora",
+    "app_container": "rotacar_php",
+    "db_container": "rotacar_mysql",
+    "db_name": "rotacar",
+    "db_user_env": "MAPPER_DB_USER",
+    "db_password_env": "MAPPER_DB_PASSWORD",
+    "schema_dump": "{{PLUGIN_ROOT}}/fixture/exemplo-locadora/banco/dump-estrutura.sql"
+  },
+  "tools": {
+    "python": "{{PYTHON}}",
+    "rg": "rg"
+  },
+  "output": {
+    "default_sinks": ["stdout", "clipboard"],
+    "max_chars": {
+      "clipboard": 12000
+    },
+    "ask_context": "map,db"
+  },
+  "hooks": {
+    "tasks": ["code:skeleton"],
+    "log": "runs/hooks.log"
+  },
+  "brief": {
+    "notes_max": 5
+  },
+  "notes": {
+    "path": "{{WORKSPACE}}/notes"
+  },
+  "refresh": {
+    "mode": "off"
+  },
+  "metrics": {
+    "enabled": false
+  },
+  "policy": {
+    "redact": {
+      "enabled": true,
+      "patterns": ["cpf", "cnpj", "email", "telefone"],
+      "columns": ["cpf", "cnpj", "email", "*.senha", "*.telefone"],
+      "secrets": [],
+      "apply_to": ["ask", "context:pack", "mcp"],
+      "keep_raw_log": false
+    },
+    "allowed_roots": [
+      "{{PLUGIN_ROOT}}/fixture/exemplo-locadora",
+      "{{WORKSPACE}}"
+    ]
+  }
+}

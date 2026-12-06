@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout do núcleo
+        uses: actions/checkout@v4
+        with:
+          repository: ezequielrribeiro/auto-mate
+          path: ../auto-mate
+
+      - name: Checkout dos packs
+        uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "latest"
+
+      - name: Provisionar Python
+        run: uv python install 3.12
+
+      - name: Sincronizar workspace e packs
+        run: uv sync --all-packages --python 3.12
+
+      - name: Testes
+        run: uv run --python 3.12 python -m pytest tests -q
+
+      - name: Montar .matepack
+        run: uv run --python 3.12 python scripts/release.py --clean
+
+      - name: Publicar release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $files = (Get-ChildItem dist -File).FullName
+          gh release create $tag $files --title $tag --generate-notes

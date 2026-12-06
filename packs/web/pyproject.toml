@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-web"
+version = "0.1.1"
+description = "PÃ¡ginas web em Markdown: convert e capture"
+requires-python = ">=3.10"
+dependencies = ["requests==2.32.3", "beautifulsoup4==4.13.4", "markdownify==1.2.2", "selenium==4.45.0"]
+
+[project.entry-points."automate.packs"]
+web = "automate_pack_web.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "web"
+description = "PÃ¡ginas web em Markdown: convert e capture"
+api = ">=3,<4"
+source_root = "src"

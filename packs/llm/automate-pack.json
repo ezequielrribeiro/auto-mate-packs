@@ -1,0 +1,11 @@
+{
+  "command": "llm",
+  "package": "automate_pack_llm",
+  "entry": "automate_pack_llm.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.1",
+  "description": "Envia prompt para o CapoeiraHost",
+  "platform": "",
+  "config_section": "",
+  "source_root": "src"
+}

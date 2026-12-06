@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-rag"
+version = "0.1.1"
+description = "Cliente multi-fonte de RAG (HTTP para o backend)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.entry-points."automate.packs"]
+rag = "automate_pack_rag.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "rag"
+description = "Cliente multi-fonte de RAG (HTTP para o backend)"
+api = ">=3,<4"
+config_section = "rag"
+source_root = "src"

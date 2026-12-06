@@ -1,0 +1,11 @@
+{
+  "command": "docker",
+  "package": "automate_pack_docker",
+  "entry": "automate_pack_docker.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.1",
+  "description": "Ambientes e contêineres Docker",
+  "platform": "",
+  "config_section": "docker",
+  "source_root": "src"
+}

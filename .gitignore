@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+*.exe
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.uv/
+# estado local dos packs
+**/workspace/
+**/vendor/
+**/fixture/exemplo-locadora/.env

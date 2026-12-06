@@ -1,0 +1,74 @@
+# Auto-Mate Packs
+
+Packs oficiais do [Auto-Mate](https://github.com/ezequielrribeiro/auto-mate).
+O núcleo da CLI é publicado separadamente; este repositório contém apenas os
+plugins e o manifesto de release deles.
+
+## Packs
+
+| Pack | Descrição |
+|---|---|
+| `/db` | Dumps MySQL |
+| `/desktop` | Apps, workspaces e métricas no Windows |
+| `/dev` | Task runner, git e scaffold de packs |
+| `/docker` | Ambientes e containers Docker |
+| `/llm` | Envio de prompts para o CapoeiraHost |
+| `/mapper` | Mapeamento de código-fonte e banco |
+| `/rag` | Cliente multi-fonte de RAG |
+| `/watcher` | Observadores de clipboard e pasta |
+| `/web` | Conversão de páginas web em Markdown |
+
+## Instalação
+
+Instale primeiro o núcleo:
+
+```powershell
+irm https://github.com/ezequielrribeiro/auto-mate/releases/latest/download/install.ps1 | iex
+```
+
+O instalador baixa o `release.json` deste repositório e instala os `.matepack`
+com `auto-mate /pack install`. Para instalar manualmente:
+
+```text
+auto-mate /pack install --ref mapper-1.0.0.matepack
+auto-mate /pack list
+auto-mate /pack doctor
+```
+
+## Desenvolvimento
+
+Clone os dois repositórios lado a lado:
+
+```text
+C:\projetos\auto-mate
+C:\projetos\auto-mate-packs
+```
+
+O `pyproject.toml` raiz usa `automate` como dependência editable do repositório
+irmão.
+
+```powershell
+uv sync --all-packages
+uv run python -m pytest tests -q
+uv run python scripts/release.py --clean
+```
+
+## Release
+
+Cada pack é publicado como `.matepack`. O `release.json` deste repositório
+declara `core_api` e a lista de packs; o núcleo aponta para ele em
+`packs_release`.
+
+```text
+dist/
+  db-1.0.0.matepack
+  mapper-1.0.0.matepack
+  release.json
+  SHA256SUMS
+```
+
+A sequência de release é: núcleo primeiro, packs depois.
+
+## Licença
+
+MIT.

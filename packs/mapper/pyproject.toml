@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-mapper"
+version = "0.1.6"
+description = "Mapeamento de código-fonte e banco de dados (JIT + grafo)"
+requires-python = ">=3.10"
+dependencies = [
+  "pyperclip>=1.8",
+  "sqlglot>=30.0",
+]
+
+[project.entry-points."automate.packs"]
+mapper = "automate_pack_mapper.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+automate_pack_mapper = [
+  "fixture/*",
+  "fixture/*/*",
+  "fixture/*/*/*",
+  "fixture/*/*/*/*",
+  "*.ps1",
+  "*.json",
+  "*.txt",
+  "*.md",
+]
+
+[tool.automate]
+command = "mapper"
+description = "Mapeamento de código-fonte e banco de dados (JIT + grafo)"
+api = ">=3,<4"
+runtime = "uv"
+skills = ["automate-mapper"]
+requirements = "requirements.txt"
+config_section = "mapper"
+source_root = "src"

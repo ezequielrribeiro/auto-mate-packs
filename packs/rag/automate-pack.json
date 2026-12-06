@@ -1,0 +1,11 @@
+{
+  "command": "rag",
+  "package": "automate_pack_rag",
+  "entry": "automate_pack_rag.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.1",
+  "description": "Cliente multi-fonte de RAG (HTTP para o backend)",
+  "platform": "",
+  "config_section": "rag",
+  "source_root": "src"
+}

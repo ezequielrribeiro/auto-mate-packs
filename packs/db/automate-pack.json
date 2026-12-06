@@ -1,0 +1,11 @@
+{
+  "command": "db",
+  "package": "automate_pack_db",
+  "entry": "automate_pack_db.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.1",
+  "description": "Dumps MySQL: otimização e instalação",
+  "platform": "",
+  "config_section": "",
+  "source_root": "src"
+}

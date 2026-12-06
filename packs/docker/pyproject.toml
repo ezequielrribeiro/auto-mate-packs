@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-docker"
+version = "0.1.1"
+description = "Ambientes e contÃªineres Docker"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.entry-points."automate.packs"]
+docker = "automate_pack_docker.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "docker"
+description = "Ambientes e contÃªineres Docker"
+api = ">=3,<4"
+config_section = "docker"
+source_root = "src"

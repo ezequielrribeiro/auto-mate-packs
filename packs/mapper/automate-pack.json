@@ -1,0 +1,16 @@
+{
+  "command": "mapper",
+  "package": "automate_pack_mapper",
+  "entry": "automate_pack_mapper.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.6",
+  "description": "Mapeamento de código-fonte e banco de dados (JIT + grafo)",
+  "platform": "",
+  "config_section": "mapper",
+  "source_root": "src",
+  "runtime": "uv",
+  "requirements": "requirements.txt",
+  "skills": [
+    "automate-mapper"
+  ]
+}

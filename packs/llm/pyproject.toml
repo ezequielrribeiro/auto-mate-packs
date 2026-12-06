@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-llm"
+version = "0.1.1"
+description = "Envia prompt para o CapoeiraHost"
+requires-python = ">=3.10"
+dependencies = ["requests==2.32.3"]
+
+[project.entry-points."automate.packs"]
+llm = "automate_pack_llm.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "llm"
+description = "Envia prompt para o CapoeiraHost"
+api = ">=3,<4"
+source_root = "src"
