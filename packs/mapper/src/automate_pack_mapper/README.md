@@ -72,7 +72,7 @@ commands/
     │   ├── mapper.example.yaml # template da configuração
     │   ├── fixture/exemplo-locadora/  # fixture RotaCar (versionada)
     │   ├── workspace/           # mapper.yaml + knowledge/ + runs/ (gitignored)
-    │   └── .venv/               # deps do plugin (gitignored)
+    │   └── requirements.txt     # dependências instaladas no CLI
     └── mapper_core/            # engine, config, formatter, commands.py,
                                  # pack_manifest.py e packs.py
 ```
@@ -116,7 +116,7 @@ registro e `PATH`
 | `--check-only` | Só valida pré-requisitos, caminhos e permissão de escrita |
 | `--skip-docker` | Permite instalar em máquina sem Docker |
 | `--force` | Regenera a configuração mesmo se já existir |
-| `--python CAMINHO` | Força o interpretador usado no venv |
+| `--python CAMINHO` | Força o interpretador do CLI |
 
 Para reinstalar as depend?ncias, rode `/mapper install --force`.
 
