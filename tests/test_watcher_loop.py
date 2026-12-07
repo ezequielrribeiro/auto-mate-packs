@@ -295,7 +295,10 @@ def test_process_start_spawns_and_registers_pid(tmp_path, monkeypatch):
         def poll(self):
             return None
 
-    def fake_popen(*_args, **_kwargs):
+    captured = {}
+
+    def fake_popen(*_args, **kwargs):
+        captured.update(kwargs)
         process.write_pid(paths["pid"], 4242)
         return FakeProcess()
 
@@ -307,6 +310,10 @@ def test_process_start_spawns_and_registers_pid(tmp_path, monkeypatch):
     assert result.pid == 4242
     assert os.path.isfile(paths["pid"])
     assert os.path.isfile(paths["spec"])
+    source_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(process.__file__)))
+    )
+    assert source_root in captured["env"]["PYTHONPATH"].split(os.pathsep)
 
 
 def test_process_start_refuses_duplicate_instance(tmp_path, monkeypatch):

@@ -3,7 +3,7 @@
   "package": "automate_pack_watcher",
   "entry": "automate_pack_watcher.pack:PACK",
   "api": ">=3,<4",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Observadores de clipboard e pasta",
   "platform": "",
   "config_section": "watcher",

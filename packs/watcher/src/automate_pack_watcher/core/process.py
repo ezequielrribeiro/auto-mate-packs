@@ -112,6 +112,27 @@ def _python() -> str:
     return candidate if os.path.isfile(candidate) else sys.executable
 
 
+def _daemon_env() -> dict[str, str]:
+    """Ambiente do daemon com o pacote importável, independente do cwd.
+
+    O descobridor de packs adiciona o ``src`` ao ``sys.path`` do processo pai,
+    mas o filho não herda isso. Sem o ``PYTHONPATH``, ``python -m
+    automate_pack_watcher.core.daemon`` falha quando o cwd não tem o pacote
+    instalado (por exemplo, rodando a skill a partir de outro diretório).
+    """
+    env = os.environ.copy()
+    env["PYTHONIOENCODING"] = "utf-8"
+    env.pop("AUTOMATE_NO_CLIPBOARD", None)
+    source_root = os.path.dirname(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    )
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = (
+        os.pathsep.join([source_root, existing]) if existing else source_root
+    )
+    return env
+
+
 def read_pid(path: str) -> int:
     try:
         with open(path, "r", encoding="utf-8") as handle:
@@ -316,9 +337,7 @@ def start(
         "--spec",
         paths["spec"],
     ]
-    env = os.environ.copy()
-    env["PYTHONIOENCODING"] = "utf-8"
-    env.pop("AUTOMATE_NO_CLIPBOARD", None)
+    env = _daemon_env()
     kwargs = {}
     if os.name == "nt":
         kwargs["creationflags"] = (
