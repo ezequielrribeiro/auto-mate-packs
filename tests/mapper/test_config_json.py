@@ -117,6 +117,7 @@ def test_explicit_root_path_still_applies_the_local_overlay(tmp_path, monkeypatc
 # Vários projetos (mapper.projects)
 # ---------------------------------------------------------------------------
 def _use_projects(tmp_path, monkeypatch, default="locadora"):
+    monkeypatch.chdir(tmp_path)
     section = {
         "workspace": "ws",
         "output": {"ask_budget": 100},
@@ -200,6 +201,124 @@ def test_project_selection_applies_to_yaml_configs(tmp_path, monkeypatch):
 
     assert data["_project"] == "cli"
     assert data["legacy"]["repo_path"] == "repo-cli"
+
+
+def _use_projects_abs(tmp_path, monkeypatch, default="locadora"):
+    """Projetos com ``repo_path`` absolutos e cwd dentro de ``repo-a``."""
+    repo_a = tmp_path / "repo-a"
+    repo_b = tmp_path / "repo-b"
+    (repo_a / "src").mkdir(parents=True)
+    (repo_b / "src").mkdir(parents=True)
+    section = {
+        "workspace": "ws",
+        "projects": {
+            "locadora": {"legacy": {"repo_path": str(repo_a), "stack": "php-mysql"}},
+            "cli": {
+                "workspace": "ws-cli",
+                "legacy": {"repo_path": str(repo_b), "stack": "python"},
+            },
+        },
+    }
+    if default is not None:
+        section["default"] = default
+    _use_base(tmp_path, monkeypatch, {"mapper": section})
+    monkeypatch.delenv(config.PROJECT_ENV, raising=False)
+    monkeypatch.chdir(repo_a)
+    return repo_a, repo_b
+
+
+def test_marker_selects_project_without_any_flag(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8"
+    )
+
+    assert config.load_config()["_project"] == "cli"
+
+
+def test_marker_with_bom_is_read(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8-sig"
+    )
+
+    assert config.load_config()["_project"] == "cli"
+
+
+def test_marker_is_found_in_a_parent_directory(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8"
+    )
+    monkeypatch.chdir(repo_a / "src")
+
+    assert config.load_config()["_project"] == "cli"
+
+
+def test_cwd_repo_path_selects_project_without_a_marker(tmp_path, monkeypatch):
+    _, repo_b = _use_projects_abs(tmp_path, monkeypatch)
+    monkeypatch.chdir(repo_b / "src")
+
+    assert config.load_config()["_project"] == "cli"
+
+
+def test_marker_wins_over_the_cwd_repo_path(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8"
+    )
+
+    # cwd casa com locadora, mas o marcador aponta cli.
+    assert config.load_config()["_project"] == "cli"
+
+
+def test_explicit_project_wins_over_marker_and_cwd(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8"
+    )
+
+    assert config.load_config(project="locadora")["_project"] == "locadora"
+
+
+def test_env_wins_over_marker_and_cwd(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "cli"}), encoding="utf-8"
+    )
+    monkeypatch.setenv(config.PROJECT_ENV, "locadora")
+
+    assert config.load_config()["_project"] == "locadora"
+
+
+def test_unknown_marker_falls_back_to_the_cwd_repo_path(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    (repo_a / ".automate.json").write_text(
+        json.dumps({"project": "nope"}), encoding="utf-8"
+    )
+
+    assert config.load_config()["_project"] == "locadora"
+
+
+def test_most_specific_repo_path_wins(tmp_path, monkeypatch):
+    repo_a, _ = _use_projects_abs(tmp_path, monkeypatch)
+    nested = repo_a / "packages" / "web"
+    (nested / "src").mkdir(parents=True)
+    section = json.loads((tmp_path / "automate.json").read_text(encoding="utf-8"))
+    section["mapper"]["projects"]["web"] = {
+        "legacy": {"repo_path": str(nested), "stack": "node"}
+    }
+    (tmp_path / "automate.json").write_text(json.dumps(section), encoding="utf-8")
+    monkeypatch.chdir(nested / "src")
+
+    assert config.load_config()["_project"] == "web"
+
+
+def test_without_marker_or_cwd_match_the_default_is_used(tmp_path, monkeypatch):
+    _use_projects_abs(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+
+    assert config.load_config()["_project"] == "locadora"
 
 
 def test_flat_section_keeps_single_project_behavior(tmp_path, monkeypatch):

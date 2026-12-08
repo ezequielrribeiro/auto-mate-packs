@@ -3,7 +3,7 @@
   "package": "automate_pack_mapper",
   "entry": "automate_pack_mapper.pack:PACK",
   "api": ">=3,<4",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Mapeamento de código-fonte e banco de dados (JIT + grafo)",
   "platform": "",
   "config_section": "mapper",

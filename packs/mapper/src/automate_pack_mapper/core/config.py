@@ -7,9 +7,10 @@ antigas.
 
 **Vários projetos**: a seção pode declarar ``projects`` (nome → bloco) e
 ``default``. O projeto efetivo vem de ``--project`` → ``MAPPER_PROJECT`` →
-``default``; o bloco do projeto é mesclado sobre a base da seção e o workspace
-padrão vira ``<workspace base>/<slug do projeto>``. Sem ``projects``, a seção
-plana continua valendo (um único projeto).
+``.automate.json`` do diretório atual → projeto cujo ``legacy.repo_path``
+contém o diretório atual → ``default``; o bloco do projeto é mesclado sobre a
+base da seção e o workspace padrão vira ``<workspace base>/<slug do projeto>``.
+Sem ``projects``, a seção plana continua valendo (um único projeto).
 """
 
 import copy
@@ -77,7 +78,7 @@ def _read_yaml(path: str) -> dict:
 
 def _read_json(path: str) -> dict | None:
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open(path, "r", encoding="utf-8-sig") as fh:
             data = json.load(fh)
     except (OSError, ValueError):
         return None
@@ -213,8 +214,72 @@ def _default_project_workspace(section: dict, name: str) -> str:
     return f"{str(base).rstrip('/\\')}/{project_slug(name)}"
 
 
+PROJECT_MARKER = ".automate.json"
+
+
+def _absolute(value: str, base: str | None = None) -> str:
+    path = os.path.expanduser(str(value))
+    if base and not os.path.isabs(path):
+        path = os.path.join(base, path)
+    return os.path.normcase(os.path.abspath(path))
+
+
+def _is_within(path: str, root: str) -> bool:
+    try:
+        return os.path.commonpath([path, root]) == root
+    except ValueError:  # drives diferentes no Windows
+        return False
+
+
+def _marker_project(start: str | None = None) -> str | None:
+    """Projeto declarado no ``.automate.json`` mais próximo (cwd → raiz).
+
+    O marcador é opcional e não precisa ser versionado; serve para apontar o
+    projeto explicitamente quando o ``repo_path`` não basta.
+    """
+    try:
+        current = _absolute(start or os.getcwd())
+    except OSError:
+        return None
+    while True:
+        data = _read_json(os.path.join(current, PROJECT_MARKER))
+        project = data.get("project") if isinstance(data, dict) else None
+        if project:
+            return str(project).strip() or None
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        current = parent
+
+
+def _cwd_project(
+    projects: dict, base: str | None = None, start: str | None = None
+) -> str | None:
+    """Projeto cujo ``legacy.repo_path`` contém o diretório atual (mais específico vence)."""
+    try:
+        cwd = _absolute(start or os.getcwd())
+    except OSError:
+        return None
+    chosen = None
+    chosen_len = -1
+    for name, entry in projects.items():
+        if not isinstance(entry, dict):
+            continue
+        repo = (entry.get("legacy") or {}).get("repo_path")
+        if not repo:
+            continue
+        root = _absolute(repo, base)
+        if _is_within(cwd, root) and len(root) > chosen_len:
+            chosen, chosen_len = str(name), len(root)
+    return chosen
+
+
 def _apply_project(section: dict, project: str | None = None) -> dict:
-    """Config efetiva do projeto (``--project`` → env → ``default``)."""
+    """Config efetiva do projeto.
+
+    ``--project`` → ``MAPPER_PROJECT`` → ``.automate.json`` → ``repo_path`` que
+    contém o cwd → ``default``.
+    """
     projects = section.get("projects")
     if not isinstance(projects, dict) or not projects:
         data = dict(section)
@@ -223,7 +288,13 @@ def _apply_project(section: dict, project: str | None = None) -> dict:
 
     names = project_names(section)
     available = ", ".join(names)
-    chosen = project or _env(PROJECT_ENV) or section.get("default")
+    chosen = project or _env(PROJECT_ENV)
+    if chosen is None:
+        marker = _marker_project()
+        chosen = marker if marker in projects else None
+    if chosen is None:
+        base_dir = os.path.dirname(os.path.abspath(section.get("_path") or ""))
+        chosen = _cwd_project(projects, base=base_dir or None) or section.get("default")
     if not chosen:
         raise ConfigError(
             "a seção 'mapper' declara vários projetos; informe --project NOME "

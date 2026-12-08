@@ -196,7 +196,7 @@ requires-dist = [{ name = "requests", specifier = "==2.32.3" }]
 
 [[package]]
 name = "automate-pack-mapper"
-version = "0.1.6"
+version = "0.1.7"
 source = { editable = "packs/mapper" }
 dependencies = [
     { name = "pyperclip" },

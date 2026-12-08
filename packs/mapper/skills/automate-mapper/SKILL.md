@@ -20,13 +20,16 @@ nunca é copiado nem vetorizado.
   `automate_map_symbol`, `automate_map_index` (Code Mode:
   `tools.automate.automate_map_brief`, etc.).
 
-## Resolver o projeto (sempre antes da tarefa)
+## Resolver o projeto
 
-1. Leia `<repo>/.automate.json` e use `project`.
-2. Se não existir, use o nome da pasta do workspace.
-3. Confirme com `map_projects` (compare `repo_path` normalizado).
-4. Se não encontrar, peça ao usuário para cadastrar; **não adivinhe**.
-5. Passe `project` em todas as chamadas.
+O motor resolve o projeto automaticamente; só passe `project` para forçar
+outro projeto.
+
+1. Precedência: `--project` → `MAPPER_PROJECT` → `.automate.json` mais próximo
+   → `repo_path` que contém o cwd → `default`.
+2. Em dúvida, rode `map_projects` e compare `repo_path` normalizado.
+3. Se o repo não estiver cadastrado, peça ao usuário para cadastrar; **não
+   adivinhe**.
 
 ## Caminho ideal
 
