@@ -10,6 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "auto-mate-packs",
+    "automate-pack-brain",
     "automate-pack-db",
     "automate-pack-desktop",
     "automate-pack-dev",
@@ -162,6 +163,17 @@ requires-dist = [
     { name = "watchdog", specifier = "==6.0.0" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "automate-pack-brain"
+version = "0.1.0"
+source = { editable = "packs/brain" }
+dependencies = [
+    { name = "automate" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "automate", editable = "../auto-mate" }]
 
 [[package]]
 name = "automate-pack-db"

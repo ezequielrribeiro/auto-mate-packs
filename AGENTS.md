@@ -14,6 +14,7 @@ pelo workspace uv.
 - `tests/` — testes dos packs, incluindo `tests/mapper/`
 - `scripts/release.py` — gera `.matepack` e `release.json`
 - `skills/automate-mapper/` — skill do pack `/mapper`
+- `skills/automate-brain/` — skill do pack `/brain`
 
 ## Contrato
 

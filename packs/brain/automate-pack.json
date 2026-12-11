@@ -1,0 +1,12 @@
+{
+  "command": "brain",
+  "package": "automate_pack_brain",
+  "entry": "automate_pack_brain.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.0",
+  "description": "Handoff de sessão e notas de conhecimento em Markdown",
+  "platform": "",
+  "config_section": "brain",
+  "skills": ["automate-brain"],
+  "source_root": "src"
+}

@@ -8,6 +8,7 @@ plugins e o manifesto de release deles.
 
 | Pack | Descrição |
 |---|---|
+| `/brain` | Handoff de sessão e notas de conhecimento em Markdown |
 | `/db` | Dumps MySQL |
 | `/desktop` | Apps, workspaces e métricas no Windows |
 | `/dev` | Task runner, git e scaffold de packs |

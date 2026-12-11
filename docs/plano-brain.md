@@ -1,6 +1,6 @@
 # /brain — handoff de sessão e notas de conhecimento
 
-Status: **plano** (nenhum código; decisões desta fase valem como contrato)
+Status: **implementado** (B1–B4; decisões valem como contrato)
 Relacionado: `docs/plano-mapper-evolucao.md` (§F4) e `docs/plano-packs.md` (§3,
 contrato de packs)
 Fora do escopo nesta fase: integração com o `/rag` (§4.3)
@@ -544,37 +544,37 @@ Cada fase = 1 PR, com `pytest` verde e smoke manual.
 
 ### B1 — Store, frontmatter e configuração · ~1 dia
 
-- [ ] `core/config.py` (seção `brain`, projetos, precedência, raiz, storage).
-- [ ] `core/frontmatter.py` (subconjunto YAML, round-trip, listas inline/bloco).
-- [ ] `core/store.py` (layout, slug, ids, escrita atômica, colisão).
-- [ ] `handlers/init.py` e `handlers/projects.py`.
-- [ ] `tests/test_packs_brain.py`: config, zero-config, round-trip, ids.
+- [x] `core/config.py` (seção `brain`, projetos, precedência, raiz, storage).
+- [x] `core/frontmatter.py` (subconjunto YAML, round-trip, listas inline/bloco).
+- [x] `core/store.py` (layout, slug, ids, escrita atômica, colisão).
+- [x] `handlers/init.py` e `handlers/projects.py`.
+- [x] `tests/test_packs_brain.py`: config, zero-config, round-trip, ids.
 - Critério: `init` cria a árvore; duas notas no mesmo segundo não se sobrescrevem;
   chave desconhecida sobrevive a `show`.
 
 ### B2 — Sessões · ~1 dia
 
-- [ ] `core/gitinfo.py` (branch, commit, dirty, log; best-effort).
-- [ ] `handlers/checkpoint.py` e `handlers/resume.py` + `core/render.py`.
-- [ ] Testes: git fake, sem git, colisão, `--last`, `--budget`, sem sessão.
+- [x] `core/gitinfo.py` (branch, commit, dirty, log; best-effort).
+- [x] `handlers/checkpoint.py` e `handlers/resume.py` + `core/render.py`.
+- [x] Testes: git fake, sem git, colisão, `--last`, `--budget`, sem sessão.
 - Critério: `checkpoint` → `resume` devolve o resumo e os próximos passos em < 1 s
   para 500 sessões.
 
 ### B3 — Conhecimento e busca · ~1,5 dia
 
-- [ ] `handlers/note.py` (new/list/show), `handlers/search.py`,
+- [x] `handlers/note.py` (new/list/show), `handlers/search.py`,
       `handlers/links.py`, `handlers/verify.py`.
-- [ ] `core/notes.py` + `core/search.py` (filtros, score, snippets, backlinks).
-- [ ] Golden set de ~30 notas no teste: top-5 contém o id esperado para 8 consultas.
+- [x] `core/notes.py` + `core/search.py` (filtros, score, snippets, backlinks).
+- [x] Golden set de ~30 notas no teste: top-5 contém o id esperado para 8 consultas.
 - Critério: acentos e maiúsculas não mudam o resultado; `verify` acha id duplicado,
   link órfão e frontmatter inválido.
 
 ### B4 — Integrações e distribuição · ~1 dia
 
-- [ ] `--suggest-touches` via registry do `/mapper` (opcional, degrada).
-- [ ] Política MCP no núcleo + teste (`read_when` da §9.3).
-- [ ] Skill `automate-brain`, `automate-pack.json`, `pyproject.toml`.
-- [ ] `README.md` (tabela), `spec.md`, `AGENTS.md`, versão `0.1.0`.
+- [x] `--suggest-touches` via registry do `/mapper` (opcional, degrada).
+- [x] Política MCP no núcleo + teste (`read_when` da §9.3).
+- [x] Skill `automate-brain`, `automate-pack.json`, `pyproject.toml`.
+- [x] `README.md` (tabela), `spec.md`, `AGENTS.md`, versão `0.1.0`.
 - Critério: `/pack install --ref packs/brain` instala e `/brain --help` lista os
   subcomandos; o pack funciona sozinho, sem backend; `release.py` gera
   `brain-0.1.0.matepack`.
@@ -629,18 +629,18 @@ Cada fase = 1 PR, com `pytest` verde e smoke manual.
 
 ## 14. Aceitação
 
-- [ ] `/brain --help` lista `init`, `projects`, `checkpoint`, `resume`, `note`,
+- [x] `/brain --help` lista `init`, `projects`, `checkpoint`, `resume`, `note`,
       `search`, `links` e `verify`.
-- [ ] `/brain checkpoint --summary "x"` cria `sessions/s-*.md` com git preenchido.
-- [ ] `/brain resume` devolve estado atual, próximos passos e bloqueios; `--json`
+- [x] `/brain checkpoint --summary "x"` cria `sessions/s-*.md` com git preenchido.
+- [x] `/brain resume` devolve estado atual, próximos passos e bloqueios; `--json`
       devolve `brain.resume.v1` sem markup.
-- [ ] `/brain note new` aloca `kn-NNNN`, escreve o template e preserva
+- [x] `/brain note new` aloca `kn-NNNN`, escreve o template e preserva
       frontmatter desconhecido em edições manuais.
-- [ ] `/brain search` ranqueia por título/tag/touches e devolve snippets.
-- [ ] `/brain links` mostra outbound, inbound e órfãos.
-- [ ] `/brain verify` acusa id duplicado, frontmatter inválido e `related` órfão.
-- [ ] Zero dependência nova, zero backend: só Markdown local e stdlib.
-- [ ] `pytest tests -q` verde; `release.py` gera o `.matepack`; `/pack list` mostra
+- [x] `/brain search` ranqueia por título/tag/touches e devolve snippets.
+- [x] `/brain links` mostra outbound, inbound e órfãos.
+- [x] `/brain verify` acusa id duplicado, frontmatter inválido e `related` órfão.
+- [x] Zero dependência nova, zero backend: só Markdown local e stdlib.
+- [x] `pytest tests -q` verde; `release.py` gera o `.matepack`; `/pack list` mostra
       `brain`.
 - [ ] Skill `automate-brain` instalada por `/pack install`.
 

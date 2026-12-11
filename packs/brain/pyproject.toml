@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-brain"
+version = "0.1.0"
+description = "Handoff de sessão e notas de conhecimento em Markdown"
+requires-python = ">=3.10"
+dependencies = ["automate"]
+
+[project.entry-points."automate.packs"]
+brain = "automate_pack_brain.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "brain"
+description = "Handoff de sessão e notas de conhecimento em Markdown"
+api = ">=3,<4"
+config_section = "brain"
+skills = ["automate-brain"]
+source_root = "src"
