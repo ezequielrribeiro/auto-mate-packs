@@ -1,4 +1,4 @@
-"""Importação para o staging, publicação no backend e ingestão do RAG."""
+"""Importação direta de documentos para o ``raw`` da fonte local."""
 
 from __future__ import annotations
 
@@ -6,16 +6,9 @@ import json
 import os
 import re
 import shutil
-import subprocess
 from dataclasses import dataclass, field
 
-from .sources import (
-    IMPORT_EXTENSIONS,
-    IMPORT_KINDS,
-    RagConfigError,
-    Source,
-    existing_backend,
-)
+from .sources import IMPORT_EXTENSIONS, IMPORT_KINDS, RagConfigError, Source
 
 TICKET_ATTACHMENT_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".pdf"}
 
@@ -32,25 +25,6 @@ class ImportResult:
     @property
     def count(self) -> int:
         return len(self.files)
-
-
-@dataclass
-class PublishResult:
-    destinations: dict[str, str] = field(default_factory=dict)
-    count: int = 0
-
-
-@dataclass
-class SyncResult:
-    source: str
-    published: int = 0
-    destinations: dict[str, str] = field(default_factory=dict)
-    output: str = ""
-    exit_code: int = 0
-
-    @property
-    def success(self) -> bool:
-        return self.exit_code == 0
 
 
 def _within(path: str, root: str) -> bool:
@@ -71,11 +45,15 @@ def _ensure_import_target(source: Source, path: str, kind: str) -> tuple[str, st
             f"kind inválido: {kind} (use {', '.join(IMPORT_KINDS)})"
         )
 
-    dst = os.path.abspath(os.path.join(source.inbox, kind))
+    dst = os.path.abspath(
+        os.path.join(
+            source.raw_dir, source.doc_type(kind), source.prefix, kind
+        )
+    )
     if src == dst or _within(src, dst) or _within(dst, src):
         raise RagConfigError(
             "o caminho de importação não pode conter (nem estar contido em) "
-            f"o staging da fonte: {dst}"
+            f"o destino da fonte: {dst}"
         )
     return src, dst
 
@@ -192,12 +170,17 @@ def _copy_ticket_attachments(
             if not isinstance(attachment, str):
                 continue
             candidate = (
-                attachment if os.path.isabs(attachment) else os.path.join(base, attachment)
+                attachment
+                if os.path.isabs(attachment)
+                else os.path.join(base, attachment)
             )
             if not os.path.isfile(candidate):
                 missing += 1
                 continue
-            if os.path.splitext(candidate)[1].lower() not in TICKET_ATTACHMENT_EXTENSIONS:
+            if (
+                os.path.splitext(candidate)[1].lower()
+                not in TICKET_ATTACHMENT_EXTENSIONS
+            ):
                 continue
             target = os.path.join(dst, "anexos", os.path.basename(candidate))
             _copy_file(candidate, target)
@@ -229,10 +212,10 @@ def _copy_file_text(path: str, text: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Import / publish / sync
+# Import
 # ---------------------------------------------------------------------------
 def import_files(source: Source, path: str, kind: str) -> ImportResult:
-    """Copia ``path`` para ``<inbox>/<kind>`` preservando a estrutura."""
+    """Copia ``path`` para ``<raw>/<doc_type>/<prefix>/<kind>``."""
     src, dst = _ensure_import_target(source, path, kind)
     os.makedirs(dst, exist_ok=True)
 
@@ -247,81 +230,3 @@ def import_files(source: Source, path: str, kind: str) -> ImportResult:
 
     result.files, result.skipped = _generic_import(src, dst)
     return result
-
-
-def publish(source: Source) -> PublishResult:
-    """Espelha o staging no ``data/raw`` do backend, por ``doc_type``."""
-    if not os.path.isdir(source.inbox):
-        return PublishResult()
-
-    raw_root = source.raw_root
-    if not raw_root:
-        raise RagConfigError(
-            f"a fonte '{source.name}' não tem backend local (`path` ausente)"
-        )
-
-    result = PublishResult()
-    for kind in sorted(os.listdir(source.inbox)):
-        kind_dir = os.path.join(source.inbox, kind)
-        if kind not in IMPORT_KINDS or not os.path.isdir(kind_dir):
-            continue
-        destination = os.path.join(
-            raw_root, source.doc_type(kind), source.prefix, kind
-        )
-        if os.path.isdir(destination):
-            shutil.rmtree(destination)
-        shutil.copytree(kind_dir, destination)
-        result.destinations[kind] = destination
-        for root, _dirs, files in os.walk(destination):
-            result.count += len(files)
-    return result
-
-
-def _run_ingest(source: Source, full: bool) -> tuple[int, str]:
-    command = [source.python, "main.py", "ingest"]
-    if full:
-        command.append("--full")
-
-    env = dict(os.environ)
-    env["PYTHONIOENCODING"] = "utf-8"
-
-    try:
-        completed = subprocess.run(
-            command,
-            cwd=source.path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=source.sync_timeout,
-            env=env,
-        )
-    except subprocess.TimeoutExpired as exc:
-        output = (exc.stdout or "") + (exc.stderr or "")
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", "replace")
-        return 124, f"ingestão excedeu {source.sync_timeout}s\n{output[-3000:]}"
-    except OSError as exc:
-        raise RagConfigError(
-            f"falha ao executar a ingestão em {source.path}: {exc}"
-        ) from exc
-
-    output = (completed.stdout or "") + (completed.stderr or "")
-    return completed.returncode, output[-4000:]
-
-
-def sync(source: Source, full: bool = False) -> SyncResult:
-    """Publica o staging e roda ``main.py ingest`` no backend da fonte."""
-    problem = existing_backend(source)
-    if problem:
-        raise RagConfigError(problem)
-
-    published = publish(source)
-    code, output = _run_ingest(source, full)
-    return SyncResult(
-        source=source.name,
-        published=published.count,
-        destinations=published.destinations,
-        output=output,
-        exit_code=code,
-    )

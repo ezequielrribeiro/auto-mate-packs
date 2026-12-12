@@ -15,7 +15,7 @@ plugins e o manifesto de release deles.
 | `/docker` | Ambientes e containers Docker |
 | `/llm` | Envio de prompts para o CapoeiraHost |
 | `/mapper` | Mapeamento de código-fonte e banco |
-| `/rag` | Cliente multi-fonte de RAG |
+| `/rag` | RAG local de documentos (ingestão e busca híbrida) |
 | `/watcher` | Observadores de clipboard e pasta |
 | `/web` | Conversão de páginas web em Markdown |
 

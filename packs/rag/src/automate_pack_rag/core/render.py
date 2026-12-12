@@ -48,7 +48,9 @@ def render_hits(payload: dict, max_chars_per_hit: int = 4000) -> str:
         source = metadata.get("source")
         if source and source != _label(metadata):
             head += f"\nsource: {source}"
-        blocks.append(head + "\n\n" + _cut(item.get("page_content", ""), max_chars_per_hit))
+        blocks.append(
+            head + "\n\n" + _cut(item.get("page_content", ""), max_chars_per_hit)
+        )
     return "\n\n".join(blocks) or "(nenhum trecho encontrado)"
 
 
@@ -72,13 +74,17 @@ def render_sources(sources: dict[str, Source], default: str = "") -> str:
         lines.append(f"{name}{marker}")
         if source.purpose:
             lines.append(f"  propósito: {source.purpose}")
-        lines.append(f"  api:       {source.api or '(ausente)'}")
-        lines.append(f"  backend:   {source.path or '(só cliente)'}")
-        if source.python:
-            lines.append(f"  python:    {source.python}")
-        lines.append(f"  staging:   {source.inbox}")
+        lines.append(f"  dados:     {source.data}")
+        if source.has_index:
+            metadata = source.index_metadata()
+            count = metadata.get("num_chunks", 0)
+            model = metadata.get("model") or source.embedding_model
+            lines.append(f"  índice:    {count} chunk(s) (modelo {model})")
+        else:
+            lines.append("  índice:    ausente")
         mapping = ", ".join(
             f"{kind}->{doc_type}" for kind, doc_type in sorted(source.doc_types.items())
         )
         lines.append(f"  doc_types: {mapping}")
+        lines.append(f"  embedding: {source.embedding_model} ({source.device})")
     return "\n".join(lines)

@@ -3,9 +3,14 @@
   "package": "automate_pack_rag",
   "entry": "automate_pack_rag.pack:PACK",
   "api": ">=3,<4",
-  "version": "0.1.1",
-  "description": "Cliente multi-fonte de RAG (HTTP para o backend)",
+  "version": "0.3.0",
+  "description": "RAG local de documentos: ingestão, busca híbrida e trechos relevantes",
   "platform": "",
   "config_section": "rag",
-  "source_root": "src"
+  "source_root": "src",
+  "runtime": "uv",
+  "requirements": "requirements.txt",
+  "skills": [
+    "automate-rag"
+  ]
 }

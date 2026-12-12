@@ -1,6 +1,6 @@
-"""Pack ``/rag``: cliente multi-fonte de RAG (importação, indexação e busca)."""
+"""Pack ``/rag``: RAG local de documentos (ingestão e busca)."""
 
-from automate.packs.args import Action, Option
+from automate.packs.args import Option
 from automate.packs.manifest import PackManifest, SubCommand
 
 _HANDLERS = "automate_pack_rag.handlers"
@@ -8,47 +8,50 @@ _HANDLERS = "automate_pack_rag.handlers"
 SOURCE_OPTION = Option(
     "source", metavar="fonte", help="Fonte de RAG (padrão: rag.default)"
 )
-NO_CLIPBOARD_OPTION = Option(
-    "no-clipboard", type="bool", help="Não copia o resultado para o clipboard"
+JSON_OPTION = Option("json", type="bool", help="Devolve JSON puro no stdout")
+CLIPBOARD_OPTION = Option(
+    "clipboard",
+    type="bool",
+    help="Copia o bloco automate-result para o clipboard",
 )
 
 PACK = PackManifest(
     COMMAND="rag",
-    DESCRIPTION="RAG multi-fonte: importação, indexação e busca semântica",
+    DESCRIPTION="RAG local de documentos: ingestão, busca híbrida e trechos relevantes",
     CONFIG_SECTION="rag",
     SUBS={
         "list": SubCommand(
             "",
             f"{_HANDLERS}.sources:run",
-            "Lista as fontes configuradas",
+            "Lista as fontes locais e o estado do índice",
             options=(
                 Option(
                     "check",
                     type="bool",
-                    help="Consulta /health de cada fonte",
+                    help="Verifica o índice de cada fonte",
                 ),
             ),
         ),
         "import": SubCommand(
             "",
             f"{_HANDLERS}.import_:run",
-            "Copia manuais, tickets ou outros documentos para o staging",
+            "Copia documentos para o raw da fonte local",
             options=(
                 Option("path", type="path", required=True, metavar="caminho"),
                 SOURCE_OPTION,
                 Option(
                     "kind",
                     default="manuals",
-                    choices=("manuals", "tickets", "wiki", "schema", "code"),
+                    choices=("manuals", "tickets", "wiki"),
                     metavar="tipo",
-                    help="manuals|tickets|wiki|schema|code",
+                    help="manuals|tickets|wiki",
                 ),
             ),
         ),
-        "sync": SubCommand(
+        "ingest": SubCommand(
             "",
-            f"{_HANDLERS}.sync:run",
-            "Publica o staging no backend e dispara a ingestão",
+            f"{_HANDLERS}.ingest:run",
+            "Indexa os documentos localmente (incremental por padrão)",
             options=(
                 SOURCE_OPTION,
                 Option("full", type="bool", help="Força a reindexação completa"),
@@ -57,7 +60,7 @@ PACK = PackManifest(
         "search": SubCommand(
             "",
             f"{_HANDLERS}.search:run",
-            "Consulta a API do RAG por trechos relevantes",
+            "Busca híbrida local e renderiza os trechos",
             options=(
                 Option("query", required=True, metavar="texto"),
                 SOURCE_OPTION,
@@ -69,57 +72,21 @@ PACK = PackManifest(
                     metavar="tipo",
                     help="Dominio: auto|user|tech|support",
                 ),
-                Option("json", type="bool", help="Devolve o payload cru do backend"),
+                JSON_OPTION,
+                CLIPBOARD_OPTION,
             ),
         ),
-        "serve": SubCommand(
+        "reset": SubCommand(
             "",
-            f"{_HANDLERS}.serve:run",
-            "Inicia, para ou consulta a API do RAG",
-            default_action="status",
-            actions=(
-                Action(
-                    "start",
-                    "Inicia a API do backend",
-                    options=(
-                        Option("host", metavar="host"),
-                        Option("port", type="int", metavar="porta"),
-                        Option("timeout", type="int", metavar="segundos"),
-                    ),
-                ),
-                Action(
-                    "stop",
-                    "Para a API do backend",
-                    options=(
-                        Option("host", metavar="host"),
-                        Option("port", type="int", metavar="porta"),
-                    ),
-                ),
-                Action(
-                    "status",
-                    "Mostra o estado da API",
-                    options=(
-                        Option("host", metavar="host"),
-                        Option("port", type="int", metavar="porta"),
-                    ),
-                ),
-            ),
-            options=(SOURCE_OPTION,),
-        ),
-        "ask": SubCommand(
-            "",
-            f"{_HANDLERS}.ask:run",
-            "Monta um prompt com trechos do RAG e contexto do mapper",
+            f"{_HANDLERS}.reset:run",
+            "Remove índice e artefatos processados (mantém os documentos)",
             options=(
-                Option("question", required=True, metavar="texto"),
                 SOURCE_OPTION,
                 Option(
-                    "context",
-                    metavar="lista",
-                    help="map,brief,skeleton,db,code (via /mapper)",
+                    "yes",
+                    type="bool",
+                    help="Confirma a remoção do índice da fonte",
                 ),
-                Option("budget", type="int", metavar="tokens"),
-                NO_CLIPBOARD_OPTION,
             ),
         ),
     },

@@ -1,34 +1,37 @@
-"""Configuração multi-fonte do pack ``/rag``.
+"""Configuração e estado local do pack ``/rag``.
 
-Lê a seção ``rag`` do ``automate.json`` (com o overlay local) e resolve
-caminhos relativos ao arquivo de configuração. Nenhuma dependência externa: o
-pack é cliente do backend, não importa o backend.
+Lê a seção ``rag`` do ``automate.json`` (com o overlay local) e resolve os
+caminhos de dados relativos ao arquivo de configuração. O pack é o próprio
+motor: não há backend HTTP, ``path``/``python`` nem staging.
 """
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass, field
 
 from automate import paths
 from automate.packs.config import config_path, load_config
 
-DEFAULT_RAW = "data/raw"
+DEFAULT_MODEL = "BAAI/bge-m3"
+DEFAULT_DEVICE = "cpu"
 DEFAULT_TOP_K = 5
-DEFAULT_TIMEOUT = 60
-DEFAULT_SYNC_TIMEOUT = 7200
+DEFAULT_CHUNK_SIZE = 512
+DEFAULT_CHUNK_OVERLAP = 64
+DEFAULT_TABLE_MAX_SIZE = 4000
 
-IMPORT_KINDS = ("manuals", "tickets", "wiki", "schema", "code")
+IMPORT_KINDS = ("manuals", "tickets", "wiki")
+IMPORT_EXTENSIONS = (".md", ".pdf")
 
 DEFAULT_DOC_TYPES = {
     "manuals": "user",
     "tickets": "support",
     "wiki": "tech",
-    "schema": "tech",
-    "code": "tech",
 }
 
-IMPORT_EXTENSIONS = (".md", ".txt", ".pdf", ".json")
+DOC_TYPES = ("user", "tech", "support")
+_LEGACY_KEYS = ("api", "path", "python", "raw", "inbox", "serve", "llm")
 
 _SAMPLE = {
     "rag": {
@@ -36,9 +39,7 @@ _SAMPLE = {
         "sources": {
             "docs": {
                 "purpose": "manuais e tickets",
-                "api": "http://127.0.0.1:8001",
-                "path": "commands/complements/rag/vendor/local-rag-system",
-                "python": ".venv/Scripts/python.exe",
+                "raw_prefix": "docs",
             }
         },
     }
@@ -51,50 +52,68 @@ class RagConfigError(Exception):
 
 @dataclass(frozen=True)
 class Source:
-    """Uma fonte de RAG configurada."""
+    """Uma base de RAG local configurada."""
 
     name: str
     purpose: str = ""
-    api: str = ""
-    path: str = ""
-    python: str = ""
-    raw: str = DEFAULT_RAW
+    data: str = ""
     raw_prefix: str = ""
-    inbox: str = ""
     doc_types: dict[str, str] = field(default_factory=dict)
-    timeout: int = DEFAULT_TIMEOUT
-    sync_timeout: int = DEFAULT_SYNC_TIMEOUT
-
-    def doc_type(self, kind: str) -> str:
-        return self.doc_types.get(kind) or DEFAULT_DOC_TYPES.get(kind, "tech")
+    top_k: int = DEFAULT_TOP_K
+    embedding_model: str = DEFAULT_MODEL
+    device: str = DEFAULT_DEVICE
+    chunk_size: int = DEFAULT_CHUNK_SIZE
+    chunk_overlap: int = DEFAULT_CHUNK_OVERLAP
+    table_max_size: int = DEFAULT_TABLE_MAX_SIZE
 
     @property
     def prefix(self) -> str:
         return self.raw_prefix or self.name
 
     @property
-    def raw_root(self) -> str:
-        """Diretório ``data/raw`` do backend (vazio quando não há ``path``)."""
-        if not self.path:
-            return ""
-        return os.path.abspath(os.path.join(self.path, self.raw or DEFAULT_RAW))
+    def raw_dir(self) -> str:
+        return os.path.join(self.data, "raw")
 
     @property
-    def backend_ready(self) -> bool:
-        """Backend local completo o bastante para ``sync``/``serve start``."""
-        return bool(self.path and self.python and os.path.isdir(self.path))
+    def processed_dir(self) -> str:
+        return os.path.join(self.data, "processed")
+
+    @property
+    def vector_db_dir(self) -> str:
+        return os.path.join(self.data, "vector_db")
+
+    @property
+    def has_index(self) -> bool:
+        return os.path.isfile(
+            os.path.join(self.vector_db_dir, "chunks.pkl")
+        ) and os.path.isfile(os.path.join(self.vector_db_dir, "embeddings.npy"))
+
+    def index_metadata(self) -> dict:
+        path = os.path.join(self.vector_db_dir, "metadata.json")
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def doc_type(self, kind: str) -> str:
+        return self.doc_types.get(kind) or DEFAULT_DOC_TYPES.get(kind, "tech")
 
     def describe(self) -> dict:
         return {
             "name": self.name,
             "purpose": self.purpose,
-            "api": self.api,
-            "path": self.path,
-            "python": self.python,
-            "inbox": self.inbox,
-            "raw": self.raw,
+            "data": self.data,
+            "raw_dir": self.raw_dir,
+            "processed_dir": self.processed_dir,
+            "vector_db_dir": self.vector_db_dir,
             "raw_prefix": self.prefix,
             "doc_types": dict(self.doc_types),
+            "top_k": self.top_k,
+            "embedding_model": self.embedding_model,
+            "device": self.device,
+            "has_index": self.has_index,
         }
 
 
@@ -127,27 +146,62 @@ def workspace(config: dict | None = None, *, create: bool = True) -> str:
     return path
 
 
-def runs_dir(config: dict | None = None) -> str:
-    path = os.path.join(workspace(config), "runs")
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
-def _int(value, default: int) -> int:
+def _int(value, default: int, label: str, *, minimum: int = 1) -> int:
+    if value is None:
+        return default
     try:
         number = int(value)
-    except (TypeError, ValueError):
-        return default
-    return number if number > 0 else default
+    except (TypeError, ValueError) as exc:
+        raise RagConfigError(f"{label} inválido: {value!r}") from exc
+    if number < minimum:
+        raise RagConfigError(f"{label} inválido: {number} (mínimo {minimum})")
+    return number
+
+
+def _str(value, default: str) -> str:
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return default
+
+
+def _merged(node, raw) -> dict:
+    result: dict = {}
+    if isinstance(node, dict):
+        result.update(node)
+    if isinstance(raw, dict):
+        result.update(raw)
+    return result
 
 
 def _doc_types(raw, defaults: dict[str, str]) -> dict[str, str]:
     result = dict(defaults)
     if isinstance(raw, dict):
         for key, value in raw.items():
-            if isinstance(key, str) and isinstance(value, str) and value.strip():
-                result[key.strip().lower()] = value.strip().lower()
+            if not isinstance(key, str) or not isinstance(value, str):
+                continue
+            kind = key.strip().lower()
+            doc_type = value.strip().lower()
+            if not kind:
+                continue
+            if doc_type not in DOC_TYPES:
+                raise RagConfigError(
+                    f"doc_type inválido para {kind}: {value} "
+                    "(use user|tech|support)"
+                )
+            result[kind] = doc_type
     return result
+
+
+def _reject_legacy(name: str, raw: dict) -> None:
+    present = [key for key in _LEGACY_KEYS if key in raw]
+    if not present:
+        return
+    keys = "/".join(f"`{key}`" for key in present)
+    raise RagConfigError(
+        f"config antiga em rag.sources.{name}: remova {keys}.\n"
+        "O /rag agora é local; use `data` (opcional) e rode "
+        f"/rag ingest --source {name}."
+    )
 
 
 def _build(
@@ -158,40 +212,64 @@ def _build(
     node: dict,
     config: dict | None,
 ) -> Source:
-    path = resolve(raw.get("path"), base) if isinstance(raw.get("path"), str) else ""
-    python = raw.get("python") if isinstance(raw.get("python"), str) else ""
+    _reject_legacy(name, raw)
 
-    # ``python`` relativo com separador é relativo ao backend; sem separador é
-    # interpretado como um executável do PATH (ex.: "python").
-    if python and not os.path.isabs(python) and ("/" in python or "\\" in python):
-        python = resolve(python, path or base)
-    elif python and os.path.isabs(python):
-        python = os.path.abspath(python)
-
-    inbox = raw.get("inbox")
-    if isinstance(inbox, str) and inbox:
-        inbox = resolve(inbox, base)
+    data_value = raw.get("data")
+    if isinstance(data_value, str) and data_value.strip():
+        data = resolve(data_value.strip(), base)
     else:
-        inbox = os.path.join(workspace(config), "sources", name, "inbox")
+        data = os.path.join(workspace(config), "sources", name, "data")
+
+    embedding = _merged(node.get("embedding"), raw.get("embedding"))
+    ingestion = _merged(node.get("ingestion"), raw.get("ingestion"))
+
+    chunk_size = _int(
+        ingestion.get("chunk_size"),
+        DEFAULT_CHUNK_SIZE,
+        f"ingestion.chunk_size de {name}",
+    )
+    chunk_overlap = _int(
+        ingestion.get("chunk_overlap"),
+        DEFAULT_CHUNK_OVERLAP,
+        f"ingestion.chunk_overlap de {name}",
+        minimum=0,
+    )
+    if chunk_overlap >= chunk_size:
+        raise RagConfigError(
+            f"ingestion.chunk_overlap de {name} ({chunk_overlap}) precisa ser "
+            f"menor que chunk_size ({chunk_size})"
+        )
+
+    top_k_value = raw.get("top_k", node.get("top_k"))
+    top_k = _int(top_k_value, DEFAULT_TOP_K, f"top_k de {name}")
 
     return Source(
         name=name,
         purpose=str(raw.get("purpose") or ""),
-        api=str(raw.get("api") or "").rstrip("/"),
-        path=path,
-        python=python,
-        raw=str(raw.get("raw") or DEFAULT_RAW),
+        data=data,
         raw_prefix=str(raw.get("raw_prefix") or ""),
-        inbox=inbox,
         doc_types=_doc_types(raw.get("doc_types"), defaults),
-        timeout=_int(raw.get("timeout"), _int(node.get("timeout"), DEFAULT_TIMEOUT)),
-        sync_timeout=_int(raw.get("sync_timeout"), DEFAULT_SYNC_TIMEOUT),
+        top_k=top_k,
+        embedding_model=_str(embedding.get("model"), DEFAULT_MODEL),
+        device=_str(embedding.get("device"), DEFAULT_DEVICE),
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+        table_max_size=_int(
+            ingestion.get("table_max_size"),
+            DEFAULT_TABLE_MAX_SIZE,
+            f"ingestion.table_max_size de {name}",
+        ),
     )
 
 
 def load_sources(config: dict | None = None) -> dict[str, Source]:
     """Todas as fontes configuradas, em ordem estável de nome."""
     node = section(config)
+    if "llm" in node:
+        raise RagConfigError(
+            "config antiga: remova `rag.llm`; o /rag não gera respostas via "
+            "LLM, apenas busca e retorna trechos."
+        )
     raw_sources = node.get("sources")
     if not isinstance(raw_sources, dict):
         return {}
@@ -202,12 +280,19 @@ def load_sources(config: dict | None = None) -> dict[str, Source]:
     for name, value in raw_sources.items():
         if not isinstance(name, str) or not name.strip() or name.startswith("_"):
             continue
+        clean_name = name.strip()
         if isinstance(value, str):
-            value = {"api": value}
+            raise RagConfigError(
+                f"config antiga em rag.sources.{clean_name}: remova `api`/`path`/"
+                "`python`.\nO /rag agora é local; use `data` (opcional) e rode "
+                f"/rag ingest --source {clean_name}."
+            )
         if not isinstance(value, dict):
-            continue
-        result[name.strip()] = _build(
-            name.strip(), value, base, defaults, node, config
+            raise RagConfigError(
+                f"rag.sources.{clean_name} inválido: use um objeto JSON"
+            )
+        result[clean_name] = _build(
+            clean_name, value, base, defaults, node, config
         )
     return dict(sorted(result.items()))
 
@@ -224,16 +309,18 @@ def sample() -> dict:
 
 
 def unavailable_message() -> str:
-    import json
-
     return "\n".join(
         [
             "nenhuma fonte de RAG configurada.",
             "",
             "Adicione a seção `rag` ao automate.local.json (ou ao "
-            "automate.json) e preencha `sources` com o endpoint do backend:",
+            "automate.json) e preencha `sources`; `data` é opcional e fica no "
+            "state dir do pack:",
             "",
             json.dumps(sample(), indent=2, ensure_ascii=False),
+            "",
+            "Depois rode /rag import --kind manuals --path <dir> e "
+            "/rag ingest.",
         ]
     )
 
@@ -257,16 +344,3 @@ def get_source(name: str | None = None, config: dict | None = None) -> Source:
             f"(disponíveis: {', '.join(sources)})"
         )
     return sources[wanted]
-
-
-def existing_backend(source: Source) -> str | None:
-    """Motivo pelo qual ``sync``/``serve start`` não podem rodar (ou ``None``)."""
-    if not source.path:
-        return f"a fonte '{source.name}' não tem backend local (`path` ausente)"
-    if not os.path.isdir(source.path):
-        return f"diretório do backend não encontrado: {source.path}"
-    if not source.python:
-        return f"o interpretador do backend não foi configurado para '{source.name}'"
-    if not os.path.isfile(os.path.join(source.path, "main.py")):
-        return f"main.py não encontrado em {source.path}"
-    return None

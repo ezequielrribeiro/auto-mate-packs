@@ -1,42 +1,88 @@
-"""``/rag search``: consulta a API do backend e renderiza os trechos."""
+"""``/rag search``: busca híbrida local."""
+
+from __future__ import annotations
 
 import json
+import time
 
 from rich.markup import escape
 
-from automate_pack_rag.core import client, render
+from automate_pack_rag.core import output, render, search
 from automate_pack_rag.core.sources import RagConfigError, get_source
 
 
 def run(pack, parsed):
-    try:
-        source = get_source(parsed.get("source"))
-    except RagConfigError as exc:
-        print(f"[red]{escape(str(exc))}[/red]")
-        return False, {"error": str(exc)}
+    started = time.perf_counter()
+    as_json = bool(parsed.get("json"))
+    copy = bool(parsed.get("clipboard"))
 
     try:
-        payload = client.search(
+        source = get_source(parsed.get("source"))
+        payload = search.search(
             source,
             parsed["query"],
             top_k=parsed.get("top_k"),
             doc_type=parsed.get("doc_type"),
         )
-    except client.RagClientError as exc:
-        print(f"[red]{escape(str(exc))}[/red]")
-        return False, {"error": str(exc), "source": source.name}
+    except RagConfigError as exc:
+        message = str(exc)
+        if as_json:
+            print(json.dumps({"error": message}, ensure_ascii=False))
+        else:
+            print(f"[red]{escape(message)}[/red]")
+            output.emit(
+                "/rag search",
+                "falha na busca",
+                message,
+                status="error",
+                exit_code=1,
+                started=started,
+            )
+        return False, {"error": message}
+    except (OSError, ValueError) as exc:
+        message = f"falha na busca: {exc}"
+        if as_json:
+            print(json.dumps({"error": message}, ensure_ascii=False))
+        else:
+            print(f"[red]{escape(message)}[/red]")
+            output.emit(
+                "/rag search",
+                "falha na busca",
+                message,
+                status="error",
+                exit_code=1,
+                started=started,
+            )
+        return False, {"error": message}
 
-    if parsed.get("json"):
-        text = json.dumps(payload, ensure_ascii=False, indent=2)
-        print(text)
-    else:
-        print(escape(render.render_summary(payload)))
-        print()
-        print(escape(render.render_hits(payload)))
-
-    return True, {
+    data = {
         "source": source.name,
         "count": payload.get("count", len(payload.get("results") or [])),
         "doc_type_used": payload.get("doc_type_used"),
         "results": payload.get("results") or [],
+        "copied": False,
     }
+    details = render.render_summary(payload) + "\n\n" + render.render_hits(payload)
+    summary = f"{data['count']} trecho(s) (doc_type={data['doc_type_used']})"
+
+    if as_json:
+        if copy:
+            _truncated, data["copied"] = output.emit(
+                "/rag search",
+                summary,
+                details,
+                started=started,
+                clipboard=True,
+                print_block=False,
+            )
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return True, data
+
+    _truncated, data["copied"] = output.emit(
+        "/rag search",
+        summary,
+        details,
+        started=started,
+        clipboard=copy,
+    )
+    return True, data

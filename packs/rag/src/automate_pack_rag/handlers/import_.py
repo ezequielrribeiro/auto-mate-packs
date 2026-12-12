@@ -1,25 +1,46 @@
-"""``/rag import``: copia documentos para o staging da fonte."""
+"""``/rag import``: copia documentos para o raw da fonte local."""
+
+from __future__ import annotations
+
+import json
+import time
 
 from rich.markup import escape
 
-from automate_pack_rag.core import ingest
+from automate_pack_rag.core import ingest, output
 from automate_pack_rag.core.sources import RagConfigError, get_source
 
 
 def run(pack, parsed):
+    started = time.perf_counter()
     try:
         source = get_source(parsed.get("source"))
         result = ingest.import_files(source, parsed["path"], parsed["kind"])
     except RagConfigError as exc:
         print(f"[red]{escape(str(exc))}[/red]")
+        output.emit(
+            "/rag import",
+            "falha ao importar",
+            str(exc),
+            status="error",
+            exit_code=1,
+            started=started,
+        )
         return False, {"error": str(exc)}
     except (OSError, ValueError) as exc:
-        print(f"[red]falha ao importar: {escape(str(exc))}[/red]")
+        message = f"falha ao importar: {exc}"
+        print(f"[red]{escape(message)}[/red]")
+        output.emit(
+            "/rag import",
+            "falha ao importar",
+            message,
+            status="error",
+            exit_code=1,
+            started=started,
+        )
         return False, {"error": str(exc)}
 
-    print(
-        f"[green]/rag import[/green] fonte={source.name} tipo={result.kind}"
-    )
+    print(f"[green]/rag import[/green] fonte={source.name} tipo={result.kind}")
     print(
         f"{result.count} arquivo(s) copiado(s) para {escape(result.destination)}"
         + (f" ({result.tickets} ticket(s))" if result.tickets else "")
@@ -28,7 +49,7 @@ def run(pack, parsed):
     for path in result.files:
         print(f"  - {escape(path)}")
 
-    return True, {
+    data = {
         "source": source.name,
         "kind": result.kind,
         "count": result.count,
@@ -37,3 +58,10 @@ def run(pack, parsed):
         "destination": result.destination,
         "files": result.files,
     }
+    output.emit(
+        "/rag import",
+        f"{result.count} arquivo(s) importado(s)",
+        json.dumps(data, ensure_ascii=False, indent=2),
+        started=started,
+    )
+    return True, data

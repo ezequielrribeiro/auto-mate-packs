@@ -4,10 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "automate-pack-rag"
-version = "0.1.1"
-description = "Cliente multi-fonte de RAG (HTTP para o backend)"
+version = "0.3.0"
+description = "RAG local de documentos: ingestão, busca híbrida e trechos relevantes"
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+  "langchain-text-splitters>=0.3.0",
+  "pypdf>=5.0.0",
+  "sentence-transformers>=3.0.0",
+  "rank-bm25>=0.2.2",
+  "numpy>=1.26",
+]
 
 [project.entry-points."automate.packs"]
 rag = "automate_pack_rag.pack:PACK"
@@ -20,7 +26,10 @@ where = ["src"]
 
 [tool.automate]
 command = "rag"
-description = "Cliente multi-fonte de RAG (HTTP para o backend)"
+description = "RAG local de documentos: ingestão, busca híbrida e trechos relevantes"
 api = ">=3,<4"
+runtime = "uv"
+requirements = "requirements.txt"
+skills = ["automate-rag"]
 config_section = "rag"
 source_root = "src"

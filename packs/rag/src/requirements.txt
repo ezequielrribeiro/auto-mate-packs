@@ -1,0 +1,6 @@
+# Dependências do motor RAG local, instaladas por /pack install no interpretador do CLI.
+langchain-text-splitters>=0.3.0
+pypdf>=5.0.0
+sentence-transformers>=3.0.0
+rank-bm25>=0.2.2
+numpy>=1.26
