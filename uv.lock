@@ -12,7 +12,6 @@ resolution-markers = [
 members = [
     "auto-mate-packs",
     "automate-pack-brain",
-    "automate-pack-db",
     "automate-pack-desktop",
     "automate-pack-dev",
     "automate-pack-docker",
@@ -203,11 +202,6 @@ dependencies = [
 requires-dist = [{ name = "automate", editable = "../auto-mate" }]
 
 [[package]]
-name = "automate-pack-db"
-version = "0.1.1"
-source = { editable = "packs/db" }
-
-[[package]]
 name = "automate-pack-desktop"
 version = "0.1.1"
 source = { editable = "packs/desktop" }
@@ -235,7 +229,7 @@ requires-dist = [{ name = "requests", specifier = "==2.32.3" }]
 
 [[package]]
 name = "automate-pack-mapper"
-version = "0.1.7"
+version = "0.2.0"
 source = { editable = "packs/mapper" }
 dependencies = [
     { name = "pyperclip" },
