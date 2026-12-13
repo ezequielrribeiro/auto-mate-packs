@@ -2,7 +2,7 @@
 
 Packs oficiais do [Auto-Mate](https://github.com/ezequielrribeiro/auto-mate).
 O núcleo da CLI é publicado separadamente; este repositório contém apenas os
-plugins e o manifesto de release deles.
+packs e o manifesto de release deles.
 
 ## Packs
 
@@ -10,16 +10,18 @@ plugins e o manifesto de release deles.
 |---|---|
 | `/brain` | Handoff de sessão e notas de conhecimento em Markdown |
 | `/desktop` | Apps, workspaces e métricas no Windows |
-| `/dev` | Task runner, git e scaffold de packs |
+| `/dev` | Task runner e scaffold de packs |
 | `/docker` | Ambientes e containers Docker |
-| `/llm` | Envio de prompts para o CapoeiraHost |
 | `/mapper` | Mapeamento de código-fonte e banco |
 | `/rag` | RAG local de documentos (ingestão e busca híbrida) |
 | `/watcher` | Observadores de clipboard e pasta |
-| `/web` | Conversão de páginas web em Markdown |
 
 Cada `packs/<nome>/README.md` documenta os comandos exatos e a configuração do
 pack; instale com `/pack install --ref packs/<nome>` ao desenvolver.
+
+`/llm` e `/web` foram retirados do manifesto. O `/pack update --all` não
+desinstala pack ausente do manifesto: rode uma vez
+`auto-mate /pack remove --name llm` e `auto-mate /pack remove --name web`.
 
 ## Instalação
 

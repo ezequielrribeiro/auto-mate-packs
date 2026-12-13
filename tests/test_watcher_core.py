@@ -46,7 +46,7 @@ def test_sources_are_parsed_and_paths_resolved(tmp_path, monkeypatch):
                                 {
                                     "match": "*.patch",
                                     "action": "command",
-                                    "command": "/dev git --command 'git apply {file}'",
+                                    "command": "/dev run --task apply --file {file}",
                                 }
                             ],
                         },
@@ -258,17 +258,11 @@ def test_ad_hoc_command_has_precedence(tmp_path):
 def test_expand_argv_handles_placeholders(tmp_path):
     path = str(tmp_path / "com espaço" / "arquivo.md")
 
-    argv = rules.expand_argv(
-        "/dev git --root-dir . --command \"git apply {file}\"",
-        path=path,
-        mtime=10,
-    )
+    argv = rules.expand_argv("/dev run --task apply --file {file}", path=path, mtime=10)
 
-    assert argv[:5] == ["/dev", "git", "--root-dir", ".", "--command"]
-    assert "git apply" in argv[5]
+    assert argv[:5] == ["/dev", "run", "--task", "apply", "--file"]
+    assert argv[5] == path
     assert "arquivo.md" in argv[5]
-    if os.name == "nt":
-        assert '"' in argv[5]
 
 
 def test_expand_argv_keeps_whole_token_raw(tmp_path):

@@ -9,7 +9,8 @@ volta no clipboard. A execução genérica de comandos fica no MCP nativo (`core
 
 > **Escopo:** apenas mapeamento de código-fonte e banco. Execução (`shell`/`py`/`docker`),
 > patch, monitores, estado, validação, limpeza e RAG **não** pertencem a este pack.
-> Use `/docker`, `/dev` e `/dev git`; RAG é o pack `/rag` (o `ask` só consulta RAG com
+> Use `/docker` e `/dev`; para aplicar um patch, use `git apply` ou uma task do
+> `/dev run`. RAG é o pack `/rag` (o `ask` só consulta RAG com
 > `--context rag:<fonte>`, via registry).
 
 ## Estratégia: busca JIT, não ingestão vetorial

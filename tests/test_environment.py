@@ -57,7 +57,7 @@ def test_init_force_overwrites_and_preserves_other_sections(config_file):
     local.write_text(
         json.dumps(
             {
-                "llm": {"port": 8080},
+                "brain": {"port": 8080},
                 "docker": {"environments": {"dev": "C:/dev.yml"}},
             }
         ),
@@ -69,7 +69,7 @@ def test_init_force_overwrites_and_preserves_other_sections(config_file):
     assert ok is True
     payload = json.loads(local.read_text(encoding="utf-8"))
     assert payload["docker"]["environments"] == env.SAMPLE_ENVIRONMENTS
-    assert payload["llm"] == {"port": 8080}
+    assert payload["brain"] == {"port": 8080}
 
 
 def test_list_suggests_init_when_no_environments(config_file, capsys):

@@ -13,8 +13,8 @@ pelo workspace uv.
   - `skills/` — skills extras publicadas pelo pack (opcional)
 - `tests/` — testes dos packs, incluindo `tests/mapper/`
 - `scripts/release.py` — gera `.matepack` e `release.json`
-- `skills/automate-mapper/` — skill do pack `/mapper`
-- `skills/automate-brain/` — skill do pack `/brain`
+- `packs/mapper/skills/automate-mapper/` — skill do pack `/mapper`
+- `packs/brain/skills/automate-brain/` — skill do pack `/brain`
 
 ## Contrato
 

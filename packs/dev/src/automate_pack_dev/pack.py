@@ -1,11 +1,11 @@
-"""Pack ``/dev``: tasks do runfile, git e scaffold de packs."""
+"""Pack ``/dev``: task runner do runfile e scaffold de packs."""
 
 from automate.packs.args import Option
 from automate.packs.manifest import PackManifest, SubCommand
 
 PACK = PackManifest(
     COMMAND="dev",
-    DESCRIPTION="Tasks do runfile, comandos git e scaffolds",
+    DESCRIPTION="Task runner do runfile e scaffold de packs",
     SUBS={
         "run": SubCommand(
             "[run] [--task <nome>] [--watch] [--watch-background] "
@@ -17,19 +17,10 @@ PACK = PackManifest(
             "Executa tasks do runfile.py",
             passthrough=True,
         ),
-        "git": SubCommand(
+        "new": SubCommand(
             "",
-            "automate_pack_dev.handlers.git:run",
-            "Executa um comando git (precisa começar com 'git')",
-            options=(
-                Option("root-dir", required=True, metavar="dir"),
-                Option("command", required=True, metavar="cmd"),
-            ),
-        ),
-        "plugin": SubCommand(
-            "",
-            "automate_pack_dev.handlers.plugin:run",
-            "Gera um pacote de plugin instalável (pyproject + entry point)",
+            "automate_pack_dev.handlers.new:run",
+            "Gera o esqueleto de um pack (pyproject + entry point)",
             options=(
                 Option("name", required=True, metavar="nome"),
                 Option("root", default="packs", metavar="dir", help="diretório destino"),
@@ -49,7 +40,7 @@ PACK = PackManifest(
         "deps": SubCommand(
             "",
             "automate_pack_dev.handlers.deps:run",
-            "Instala as dependências do pack no interpretador do CLI (runtime=uv)",
+            "Instala dependências de um pack runtime=uv em desenvolvimento (fora do store)",
             options=(
                 Option("name", required=True, metavar="nome", help="pasta do pack ou nome em packs/"),
                 Option("force", type="bool", help="reinstala as dependências"),

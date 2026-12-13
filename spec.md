@@ -6,7 +6,7 @@ Distribuir os packs oficiais do Auto-Mate separadamente do núcleo da CLI.
 
 ## Escopo
 
-- Packs `brain`, `db`, `desktop`, `dev`, `docker`, `llm`, `mapper`, `rag`, `watcher` e `web`
+- Packs `brain`, `desktop`, `dev`, `docker`, `mapper`, `rag` e `watcher`
 - Skills extras dos packs
 - Manifesto `release.json` com `core_api` e artefatos `.matepack`
 

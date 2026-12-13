@@ -35,8 +35,8 @@ Regras:
    supor o que faltou ou repetir a mesma chamada. O esqueleto é só um índice: para
    detalhar um diretório use `code:skeleton level=dir path=<diretório>`.
 6. Prefira tarefas de leitura para investigar antes de propor mudanças.
-7. Para alterar código fora do mapper, o usuário aplica o patch com `/dev git`
-   (`git apply`); o mapa não altera arquivos do repositório.
+7. Para alterar código fora do mapper, o usuário aplica o patch com `git apply`
+   ou uma task do `/dev run`; o mapa não altera arquivos do repositório.
 8. Nunca invente resultados. Se o status for failure/error/denied/timeout, leia o
    summary/details antes de tentar de novo.
 9. Dados pessoais e segredos aparecem mascarados nos resultados (`[redact: ...]`);

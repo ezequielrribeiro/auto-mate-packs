@@ -8,7 +8,7 @@ import pytest
 
 from automate.factory import build_executor
 
-PACKS = ("/docker", "/web", "/dev", "/llm", "/desktop", "/rag", "/watcher", "/brain")
+PACKS = ("/docker", "/dev", "/desktop", "/rag", "/watcher", "/brain")
 
 
 @pytest.fixture(scope="module")
@@ -59,24 +59,27 @@ def test_old_plugin_names_are_gone(executor):
         assert old not in commands, old
 
 
-def test_removed_plugin_files_are_gone():
-    root = os.path.join(os.path.dirname(os.path.dirname(__file__)), "commands")
+def test_removed_pack_files_are_gone():
+    root = os.path.join(os.path.dirname(os.path.dirname(__file__)), "packs")
     for removed in (
-        "convert_site.py",
-        "site_capture.py",
-        "run_command.py",
-        "run_git_cmd.py",
-        "generate_plugin.py",
-        "send_capoeira_host.py",
-        "environment.py",
-        "docker_container_run.py",
-        "container_terminal.py",
-        "db_tools.py",
-        "load_app.py",
-        "metrics_report.py",
-        "task.py",
+        "llm",
+        "web",
+        os.path.join("dev", "src", "automate_pack_dev", "handlers", "git.py"),
+        os.path.join("dev", "src", "automate_pack_dev", "handlers", "plugin.py"),
     ):
         assert not os.path.exists(os.path.join(root, removed)), removed
+
+
+def test_removed_packs_and_subcommands_are_gone(executor):
+    commands = executor.registry.all()
+
+    assert "/web" not in commands
+    assert "/llm" not in commands
+
+    subs = commands["/dev"].manifest.SUBS
+    assert "new" in subs
+    assert "plugin" not in subs
+    assert "git" not in subs
 
 
 def test_help_lists_only_the_packs(executor, fake_clipboard):
@@ -150,67 +153,10 @@ def test_dev_run_unknown_task_fails(executor, tmp_path, monkeypatch):
     assert "não encontrada" in data["error"]
 
 
-def test_dev_git_requires_a_git_command(executor, tmp_path):
-    ok, data, _ = _run(
-        executor, f'/dev git --root-dir "{tmp_path}" --command "rm -rf x"'
-    )
-
-    assert ok is False
-    assert "deve iniciar com 'git'" in data["error"]
-
-
-def test_web_convert_requires_a_url(executor):
-    ok, data, _ = _run(executor, "/web convert")
-
-    assert ok is False
-    assert data["kind"] == "missing_required"
-    assert data["missing"] == ["site"]
-
-
-def test_web_convert_rejects_unsupported_format(executor):
-    ok, data, _ = _run(executor, "/web convert --site http://x --format pdf")
-
-    assert ok is False
-    assert data["kind"] == "invalid_value"
-    assert data["choices"] == ["md"]
-
-
-def test_web_convert_rejects_positional_url(executor):
-    ok, data, _ = _run(executor, "/web convert http://x")
-
-    assert ok is False
-    assert data["kind"] == "unexpected_argument"
-
-
-def test_llm_send_requires_a_prompt(executor):
-    ok, data, _ = _run(executor, "/llm send")
-
-    assert ok is False
-    assert data["kind"] == "missing_required"
-    assert data["missing"] == ["prompt"]
-
-
-def test_llm_send_rejects_invalid_port(executor):
-    ok, data, _ = _run(executor, "/llm send --prompt x --port abc")
-
-    assert ok is False
-    assert data["kind"] == "invalid_value"
-    assert data["option"] == "--port"
-
-
-def test_web_capture_help_shows_the_subcommands(executor):
-    ok, data, output = _run(executor, "/web capture --help")
-
-    assert ok is True and data == {"help": True}
-    assert "/web capture start" in output
-    assert "/web capture [--format <valor>]" in output
-    assert "/web capture stop" in output
-
-
-def test_dev_plugin_generates_an_installable_package(executor, tmp_path, monkeypatch):
+def test_dev_new_generates_a_pack(executor, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
 
-    ok, data, _ = _run(executor, "/dev plugin --name demo-pack")
+    ok, data, _ = _run(executor, "/dev new --name demo-pack")
 
     base = tmp_path / "packs" / "demo-pack"
     package = base / "src" / "automate_pack_demo_pack"
@@ -243,6 +189,7 @@ def test_dev_plugin_generates_an_installable_package(executor, tmp_path, monkeyp
     )
     assert "name: automate-demo-pack" in skill
     assert "/demo-pack" in skill
+    assert "references/pack-development.md" in skill
 
     pack_source = (package / "pack.py").read_text(encoding="utf-8")
     assert 'COMMAND="demo-pack"' in pack_source
@@ -253,6 +200,6 @@ def test_dev_plugin_generates_an_installable_package(executor, tmp_path, monkeyp
     assert "def run(pack, parsed):" in handler_source
     assert "parse_args" not in handler_source
 
-    ok, data, _ = _run(executor, "/dev plugin --name demo-pack")
+    ok, data, _ = _run(executor, "/dev new --name demo-pack")
     assert ok is False
     assert "já existe" in data["error"]

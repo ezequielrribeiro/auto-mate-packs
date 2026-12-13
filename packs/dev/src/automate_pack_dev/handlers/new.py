@@ -1,4 +1,4 @@
-"""``/dev plugin``: gera um pacote de plugin instalável (pyproject + entry point)."""
+"""``/dev new``: gera o esqueleto de um pack (pyproject + entry point)."""
 
 import os
 import re
@@ -112,7 +112,7 @@ Descubra o CLI com a skill principal (`scripts/discover.py`) e execute o pack:
 ```
 
 O MCP é opcional: a integração padrão usa o CLI. Para detalhes do contrato do
-pack, consulte `references/plugin-development.md` da skill principal.
+pack, consulte `references/pack-development.md` da skill principal.
 
 ## Regras
 
@@ -123,8 +123,8 @@ pack, consulte `references/plugin-development.md` da skill principal.
 
 README = '''# __NAME__
 
-Pack de plugin do Auto-Mate. O manifesto fica em `src/__PKG__/pack.py` e o
-pacote se registra pelo entry point `automate.packs`.
+Pack do Auto-Mate. O manifesto fica em `src/__PKG__/pack.py` e o pacote se
+registra pelo entry point `automate.packs`.
 
 ```powershell
 /pack install --ref __DIR__
@@ -160,8 +160,9 @@ def run(pack, parsed):
         return False, {"error": "pacote já existe", "path": base}
 
     deps_note = (
-        f"Este pack declara dependências próprias: `/dev deps --name {name}` "
-        f"instala o requirements.txt no interpretador do CLI; use "
+        f"Este pack declara dependências próprias: `/pack install` instala o "
+        f"requirements.txt; `/dev deps --name {name}` serve para rodar o pack em "
+        f"desenvolvimento fora do store (por exemplo via `AUTOMATE_PACKS`). Use "
         f"`pack_python(\"{name}\")` nos handlers.\n"
         if use_deps
         else ""
@@ -202,9 +203,9 @@ def run(pack, parsed):
     skill = os.path.join("skills", f"automate-{name}")
     print(f"✅ Pacote criado: {base}")
     print(f"   skill adicional: {os.path.join(base, skill, 'SKILL.md')}")
-    print(f"Instale com: /pack install --ref {base}")
+    print(f"Instale com: /pack install --ref {base} (instala o requirements.txt)")
     if use_deps:
-        print(f"Dependências: /dev deps --name {name}")
+        print(f"Em desenvolvimento fora do store: /dev deps --name {name}")
     print("Depois: /pack list e /pack doctor")
     return True, {
         "name": name,

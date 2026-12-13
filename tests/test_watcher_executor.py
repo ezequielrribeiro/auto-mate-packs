@@ -107,14 +107,14 @@ def test_destructive_requires_both_flags(monkeypatch):
     monkeypatch.setattr(executor_module.runner, "invoke", fake_invoke)
 
     blocked = Executor(_settings(allow_write=True), {}).run_line(
-        "/db tools --install dump.sql"
+        "/pack remove --name x"
     )
     assert blocked.status == "blocked"
     assert "destrutivo" in blocked.reason
 
     allowed = Executor(
         _settings(allow_write=True, allow_destructive=True), {}
-    ).run_line("/db tools --install dump.sql")
+    ).run_line("/pack remove --name x")
     assert allowed.status == "ok"
     assert called["value"] is True
 
@@ -129,7 +129,7 @@ def test_denied_and_fixed_commands_never_run(monkeypatch):
     monkeypatch.setattr(executor_module.runner, "invoke", fake_invoke)
     executor = Executor(_settings(allow_write=True, allow_destructive=True), {})
 
-    for line in ("/docker shell php", "/dev run watch default", "/llm send"):
+    for line in ("/docker shell php", "/dev run watch default"):
         result = executor.run_line(line)
         assert result.status == "denied", line
     assert called["value"] is False

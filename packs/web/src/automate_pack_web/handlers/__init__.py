@@ -1,1 +1,0 @@
-"""Handlers do pack ``/web``."""

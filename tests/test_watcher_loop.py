@@ -226,7 +226,7 @@ def test_folder_command_rule_expands_placeholders(tmp_path):
             config.Rule(
                 "*.patch",
                 "command",
-                "/dev git --root-dir . --command 'git apply {file}'",
+                "/dev run --task apply --file {file}",
             ),
         ),
     )
@@ -244,7 +244,7 @@ def test_folder_command_rule_expands_placeholders(tmp_path):
 
     assert executor.argv
     argv, _dry = executor.argv[0]
-    assert argv[:5] == ["/dev", "git", "--root-dir", ".", "--command"]
+    assert argv[:5] == ["/dev", "run", "--task", "apply", "--file"]
     assert str(file) in argv[5]
 
 

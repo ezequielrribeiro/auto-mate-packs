@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "automate-pack-dev"
-version = "0.3.0"
-description = "Tasks do runfile, git e scaffold de packs"
+version = "0.4.0"
+description = "Task runner do runfile e scaffold de packs"
 requires-python = ">=3.10"
 dependencies = []
 
@@ -20,6 +20,6 @@ where = ["src"]
 
 [tool.automate]
 command = "dev"
-description = "Tasks do runfile, git e scaffold de packs"
+description = "Task runner do runfile e scaffold de packs"
 api = ">=3,<4"
 source_root = "src"

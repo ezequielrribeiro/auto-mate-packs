@@ -91,5 +91,7 @@ outro projeto.
 - Não rode `install`, `hooks install`, `audit:removal` nem outros `write` via
   MCP; peça ao usuário.
 - `db:query` é somente leitura.
+- O mapper não altera arquivos; para aplicar patch, o usuário usa `git apply` ou
+  uma task do `/dev run`.
 - Se `sqlglot` estiver ausente, `db:*` fica indisponível; `code:*` continua
   funcionando. Informe o usuário com o comando de instalação.

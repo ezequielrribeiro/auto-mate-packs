@@ -1,4 +1,9 @@
-"""``/dev deps``: instala as dependências de um pack em desenvolvimento."""
+"""``/dev deps``: instala as dependências de um pack em desenvolvimento.
+
+Serve ao pack descoberto por diretório (fora do store, por exemplo via
+``AUTOMATE_PACKS``); no fluxo instalado, ``/pack install`` e ``/pack update``
+já instalam o ``requirements.txt``.
+"""
 
 from __future__ import annotations
 
@@ -27,7 +32,8 @@ def run(pack, parsed):
     if meta.get("runtime") != "uv":
         print(
             "[red]este pack não declara dependências próprias; adicione "
-            '"runtime": "uv" ao automate-pack.json[/red]'
+            '"runtime": "uv" ao automate-pack.json (ou instale-o com '
+            "/pack install, que já resolve o requirements.txt)[/red]"
         )
         return False, {"error": "pack sem runtime=uv", "command": meta.get("command")}
 
