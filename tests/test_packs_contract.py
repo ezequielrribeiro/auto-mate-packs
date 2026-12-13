@@ -79,7 +79,7 @@ def test_no_param_alias_in_code_or_docs():
         if path.name == "args.py" and path.parent.name == "core":
             continue  # mensagem de migração intencional
         text = path.read_text(encoding="utf-8")
-        if "--param" in text:
+        if re.search(r"--param\b", text):
             offenders.append(str(path))
     assert offenders == []
 

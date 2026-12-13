@@ -9,7 +9,6 @@ plugins e o manifesto de release deles.
 | Pack | Descrição |
 |---|---|
 | `/brain` | Handoff de sessão e notas de conhecimento em Markdown |
-| `/db` | Dumps MySQL |
 | `/desktop` | Apps, workspaces e métricas no Windows |
 | `/dev` | Task runner, git e scaffold de packs |
 | `/docker` | Ambientes e containers Docker |
@@ -18,6 +17,9 @@ plugins e o manifesto de release deles.
 | `/rag` | RAG local de documentos (ingestão e busca híbrida) |
 | `/watcher` | Observadores de clipboard e pasta |
 | `/web` | Conversão de páginas web em Markdown |
+
+Cada `packs/<nome>/README.md` documenta os comandos exatos e a configuração do
+pack; instale com `/pack install --ref packs/<nome>` ao desenvolver.
 
 ## Instalação
 
@@ -31,7 +33,7 @@ O instalador baixa o `release.json` deste repositório e instala os `.matepack`
 com `auto-mate /pack install`. Para instalar manualmente:
 
 ```text
-auto-mate /pack install --ref mapper-1.0.0.matepack
+auto-mate /pack install --ref mapper-0.2.0.matepack
 auto-mate /pack list
 auto-mate /pack doctor
 ```
@@ -62,8 +64,8 @@ declara `core_api` e a lista de packs; o núcleo aponta para ele em
 
 ```text
 dist/
-  db-1.0.0.matepack
-  mapper-1.0.0.matepack
+  brain-0.1.0.matepack
+  mapper-0.2.0.matepack
   release.json
   SHA256SUMS
 ```

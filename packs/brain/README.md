@@ -1,8 +1,8 @@
 # /brain
 
-Pack de plugin do Auto-Mate (``automate_pack_brain``): handoff de sessão e notas
-de conhecimento em **Markdown + frontmatter**, sem backend e sem dependência
-nova (só stdlib).
+Handoff de sessão e notas de conhecimento em **Markdown + frontmatter** para um
+projeto. O pack (`automate_pack_brain`) não tem backend nem dependência nova: só
+stdlib.
 
 ```powershell
 /pack install --ref packs/brain
@@ -10,11 +10,11 @@ nova (só stdlib).
 
 ## Store
 
-Por padrão a raiz fica no state dir do usuário:
-`<state_dir>/workspace/brain/<projeto>/`.
+A raiz padrão é o state dir do usuário (`<state_dir>`, por padrão
+`%LOCALAPPDATA%\automate` ou `AUTOMATE_HOME`):
 
 ```text
-<root>/
+<state_dir>/workspace/brain/<projeto>/
   brain.json              # metadados (conveniência; ids vêm da varredura)
   sessions/
     s-20261208-221503-fechamento.md
@@ -28,22 +28,23 @@ privado, porque as notas ficam versionadas.
 ## Comandos
 
 ```text
-/brain init       [--project NOME] [--storage local|repo] [--root DIR] [--force] [--json]
-/brain projects   [--json]
+/brain init [--project NOME] [--storage local|repo] [--root DIR] [--force] [--json]
+/brain projects [--project NOME] [--json]
 /brain checkpoint --summary "..." [--status in-progress|done|blocked]
                   [--next "..."]... [--decision "..."]... [--blocker "..."]...
-                  [--tag a,b] [--touches ...] [--project NOME] [--from-git|--no-git] [--json]
-/brain resume     [--project NOME] [--last N] [--budget TOKENS] [--full] [--json]
-/brain note new   --title "..." [--kind adr|decision|concept|bug|runbook]
-                  [--body "..."] [--body-file CAMINHO] [--tag ...] [--touches ...]
-                  [--related kn-0001]... [--pin] [--suggest-touches] [--json]
-/brain note list  [--kind ...] [--tag ...] [--touches ...] [--since AAAA-MM-DD]
-                  [--limit N] [--json]
-/brain note show  --id kn-0001 | --title "..." [--full] [--json]
-/brain search     --query "..." [--kind ...] [--tag ...] [--touches ...]
-                  [--since AAAA-MM-DD] [--limit N] [--json]
-/brain links      --id kn-0001 [--json]
-/brain verify     [--json]
+                  [--tag a,b] [--touches ...]... [--project NOME]
+                  [--from-git|--no-git] [--json]
+/brain resume [--project NOME] [--last N] [--budget TOKENS] [--full] [--json]
+/brain note new --title "..." [--project NOME] [--kind adr|decision|concept|bug|runbook]
+                [--body "..."] [--body-file CAMINHO] [--tag ...] [--touches ...]...
+                [--related kn-0001]... [--pin] [--suggest-touches] [--json]
+/brain note list [--project NOME] [--kind ...] [--tag ...] [--touches ...]...
+                 [--since AAAA-MM-DD] [--limit N] [--json]
+/brain note show [--project NOME] [--id kn-0001] [--title "..."] [--full] [--json]
+/brain search --query "..." [--project NOME] [--kind ...] [--tag ...]
+              [--touches ...]... [--since AAAA-MM-DD] [--limit N] [--json]
+/brain links --id kn-0001 [--project NOME] [--json]
+/brain verify [--project NOME] [--json]
 ```
 
 Projeto efetivo: `--project` → `BRAIN_PROJECT` → `.automate.json` mais próximo
@@ -51,8 +52,8 @@ Projeto efetivo: `--project` → `BRAIN_PROJECT` → `.automate.json` mais próx
 
 ## Configuração
 
-Seção opcional `brain` no `automate.json` (o overlay local guarda os dados da
-máquina):
+Seção opcional `brain` no `automate.json`; o overlay local guarda os dados da
+máquina:
 
 ```json
 "brain": {

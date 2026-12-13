@@ -1,27 +1,54 @@
 # /rag
 
-RAG local de documentos do Auto-Mate: ingestão de `.md`/`.pdf`, chunking,
-índice híbrido (BM25 + embeddings) e busca de trechos relevantes. O motor roda
-no processo do CLI; não há backend HTTP, `serve`, FastAPI, LLM nem projeto
-externo. O pack é independente do `/mapper` e do `/brain`.
-
-Código derivado de [`local-rag-system`](https://github.com/ezequielrribeiro/local-rag-system)
-(MIT, `Copyright (c) 2026 ezequielrribeiro`); veja
-`src/LICENSE.local-rag-system`.
-
-## Instalação
+RAG local de documentos `.md`/`.pdf`: ingestão, chunking, índice híbrido (BM25 +
+embeddings) e busca de trechos relevantes. O motor (`automate_pack_rag`) roda no
+processo do CLI — sem backend HTTP, `serve`, FastAPI ou LLM externo.
 
 ```powershell
 /pack install --ref packs/rag
 ```
 
-O `/pack install` instala as dependências no interpretador do CLI. O primeiro
+O `/pack install` instala as dependências no interpretador do CLI; o primeiro
 `/rag ingest` baixa o modelo de embedding configurado (padrão `BAAI/bge-m3`).
+
+Código derivado de [`local-rag-system`](https://github.com/ezequielrribeiro/local-rag-system)
+(MIT, `Copyright (c) 2026 ezequielrribeiro`); veja `src/LICENSE.local-rag-system`.
+
+## Store
+
+```text
+<state_dir>/workspace/rag/sources/<fonte>/data/
+  raw/          # cópias dos documentos importados
+  processed/    # Markdown convertido e chunkado
+  vector_db/    # índice híbrido
+```
+
+`<state_dir>` é `%LOCALAPPDATA%\automate` por padrão (`AUTOMATE_HOME` troca).
+
+## Comandos
+
+```text
+/rag list [--check]
+/rag import --path <caminho> [--source <fonte>] [--kind manuals|tickets|wiki]
+/rag ingest [--source <fonte>] [--full]
+/rag search --query <texto> [--source <fonte>] [--top-k <n>]
+            [--doc-type auto|user|tech|support] [--json] [--clipboard]
+/rag reset [--source <fonte>] [--yes]
+```
+
+- `import` copia para `raw/<doc_type>/<prefix>/<kind>`; tickets JSON viram
+  Markdown. Formatos aceitos: `.md` e `.pdf`.
+- `ingest` é incremental por hash; `--full` refaz. `list`/`reset` funcionam sem
+  as dependências do motor.
+- `search` usa BM25 + embeddings com RRF e roteamento por domínio. Sem `--json`,
+  imprime só o bloco `automate-result` com os trechos renderizados; `--json`
+  imprime JSON puro; `--clipboard` copia o bloco.
+- `reset --yes` remove índice e `processed`; **não** apaga `raw`.
 
 ## Configuração
 
-Seção `rag` no `automate.json`/`automate.local.json`; todas as chaves de fonte
-são opcionais:
+Seção `rag` no `automate.json`/`automate.local.json`; as chaves de fonte são
+opcionais:
 
 ```json
 {"rag": {
@@ -37,28 +64,15 @@ são opcionais:
 }}
 ```
 
-Sem `data`, os dados ficam em
-`%LOCALAPPDATA%\automate\workspace\rag\sources\<fonte>\data\{raw,processed,vector_db}`.
+Sem `workspace`, os dados ficam em
+`<state_dir>/workspace/rag/sources/<fonte>/data/{raw,processed,vector_db}`.
 Configs antigas com `api`/`path`/`python`/`raw`/`inbox`/`serve` são rejeitadas;
 reimporte/reindexe os documentos.
 
-## Comandos
+## Fluxo com agente
 
 ```text
-/rag list    [--check]
-/rag import  --path <caminho> [--source <fonte>] [--kind manuals|tickets|wiki]
-/rag ingest  [--source <fonte>] [--full]
-/rag search  --query <texto> [--source <fonte>] [--top-k <n>] [--doc-type auto|user|tech|support] [--json] [--clipboard]
-/rag reset   [--source <fonte>] [--yes]
+/rag import --path C:/docs/manuais --source docs --kind manuals
+/rag ingest --source docs
+/rag search --query "regra de devolução" --source docs --top-k 5 --json
 ```
-
-- `import` copia para `raw/<doc_type>/<prefix>/<kind>`; tickets JSON viram
-  Markdown. Formatos: `.md` e `.pdf`.
-- `ingest` é incremental por hash; `--full` refaz. `list`/`reset` funcionam sem
-  as dependências do motor.
-- `search` usa BM25 + embeddings com RRF e roteamento por domínio. Sem
-  `--json`, imprime apenas o bloco `automate-result` com os trechos
-  renderizados (mesmo formato do `/mapper`); `--json` imprime JSON puro;
-  `--clipboard` copia o bloco para o clipboard.
-- `reset --yes` remove índice/processed; **não** apaga `raw`.
-- Os demais comandos emitem `automate-result` com `details:`.
