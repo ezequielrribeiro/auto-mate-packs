@@ -50,3 +50,20 @@ def test_db_links_falls_back_to_heuristic_without_sqlglot(monkeypatch):
     assert confidence == "heuristic"
     assert statements is None
     assert ("tb_clientes", "read", "SELECT", "") in entries
+
+
+def test_replace_is_write_without_sqlglot(monkeypatch):
+    monkeypatch.setattr(links, "sqlglot", None)
+    links._parse_cached.cache_clear()
+
+    entries, confidence, statements = links._analyze_sql(
+        "REPLACE INTO tb_clientes (nome) VALUES ('x')"
+    )
+
+    assert confidence == "heuristic"
+    assert statements is None
+    assert ("tb_clientes", "write", "REPLACE", "") in entries
+
+    entries, _confidence, _statements = links._analyze_sql("REPLACE tb_clientes SET nome='x'")
+
+    assert ("tb_clientes", "write", "REPLACE", "") in entries

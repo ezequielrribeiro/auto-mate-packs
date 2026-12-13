@@ -63,7 +63,9 @@ _SCHEMA_QUALIFIER = (
     r"(?:\{\$[^{}\r\n]*\}|\$[A-Za-z_]\w*(?:->\w+)*|[`\"']?[A-Za-z_][\w$]*[`\"']?)\s*\.\s*"
 )
 TABLE_RE = re.compile(
-    r"\b(?:FROM|JOIN|INTO|UPDATE|REPLACE\s+INTO)\s+(?:" + _SCHEMA_QUALIFIER + r")?[`\"']?([A-Za-z_][\w$]*)",
+    r"\b(?:FROM|JOIN|INTO|UPDATE|REPLACE(?:\s+(?:LOW_PRIORITY|DELAYED))?(?:\s+INTO)?)\s+(?:"
+    + _SCHEMA_QUALIFIER
+    + r")?[`\"']?([A-Za-z_][\w$]*)",
     re.IGNORECASE,
 )
 _SQL_WORDS = {

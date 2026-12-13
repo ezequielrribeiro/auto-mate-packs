@@ -384,6 +384,13 @@ contém a linha (resolvido pelo esqueleto). Regras de resolução relevantes:
 - **Concatenação.** Heredoc/nowdoc e concatenações com literal são analisadas; uma
   concatenação só de variáveis (`"{$a}.{$b}"`) não é SQL e não bloqueia a string que a
   contém.
+- **`REPLACE`.** O sqlglot não modela `REPLACE` e cairia em `exp.Command` (com warning
+  `unsupported syntax`), deixando o vínculo para a heurística. As formas `REPLACE INTO t
+  ...`, `REPLACE t SET ...` e `REPLACE t (cols) VALUES ...` (inclusive
+  `LOW_PRIORITY`/`DELAYED`) são normalizadas para `INSERT INTO` antes do parse: o alvo
+  sai como `write` com `statement_kind: REPLACE` e `confidence: parsed`; `FROM`/`JOIN`/
+  subselect saem como `read`. Instruções separadas por `;` no mesmo literal mantêm o
+  tipo de cada uma.
 - **Python.** A extração usa o AST: comentários, strings triplas, prefixos (`r`/`b`/`f`),
   concatenação implícita e f-strings são respeitados, então `from datetime import
   datetime` (ou um apóstrofo em `# don't`) não vira vínculo com tabela. Candidatos que

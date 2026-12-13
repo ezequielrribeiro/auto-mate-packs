@@ -41,7 +41,15 @@ EXTENSIONS = {".php", ".js", ".ts", ".jsx", ".tsx"}
 MAX_SQL_CHARS = 32000
 
 STRING_RE = re.compile(r"""(['"])((?:\\.|(?!\1).)*)\1""", re.S)
-SQL_KEYWORDS = re.compile(r"\b(SELECT|INSERT\s+INTO|UPDATE|DELETE|REPLACE\s+INTO)\b", re.I)
+# ``REPLACE`` aceita as formas do MySQL: ``REPLACE INTO t ...``, ``REPLACE t SET ...``
+# e ``REPLACE t (cols) VALUES ...``. O alvo só entra quando vem uma tabela seguida de
+# uma cláusula, para não confundir a função ``REPLACE(...)`` nem prosa com SQL.
+SQL_KEYWORDS = re.compile(
+    r"(?:\b(?:SELECT|INSERT\s+INTO|UPDATE|DELETE)\b)"
+    r"|\bREPLACE\s+(?:(?:LOW_PRIORITY|DELAYED)\s+)?"
+    r"(?:INTO\b|`?[A-Za-z_]\w*`?\s*(?=SET\b|VALUES?\b|SELECT\b|PARTITION\b|\())",
+    re.I,
+)
 
 # Cláusula que indica estrutura de consulta. Junto com ``SQL_KEYWORDS`` separa
 # SQL de texto comum (``"update.php"``, ``"Update the docs"``), que o parser
@@ -443,9 +451,98 @@ def _write_entries(stmt, kind: str) -> set[tuple[str, str, str, str]]:
     return entries
 
 
+# ``REPLACE`` do MySQL não é modelado pelo sqlglot: ele loga um warning
+# ("contains unsupported syntax. Falling back to parsing as a 'Command'.") e devolve
+# ``exp.Command``. Normalizamos para ``INSERT INTO`` antes do parse — o alvo continua
+# sendo write — e devolvemos o tipo original no vínculo. O modificador opcional
+# (``LOW_PRIORITY``/``DELAYED``) é descartado porque o ``INSERT`` do sqlglot não o aceita.
+_REPLACE_PREFIX_RE = re.compile(
+    r"(?is)^(\s*(?:(?:--[^\n]*\n|#[^\n]*\n|/\*.*?\*/)\s*)*)"
+    r"REPLACE\s+(?:(?:LOW_PRIORITY|DELAYED)\s+)?(?:INTO\s+)?"
+)
+
+# Alvo do ``REPLACE`` (``REPLACE INTO t``, ``REPLACE t SET ...``), com schema e
+# backticks opcionais. Usado pela heurística quando não há AST.
+_REPLACE_TARGET_RE = re.compile(
+    r"(?is)^\s*(?:(?:--[^\n]*\n|#[^\n]*\n|/\*.*?\*/)\s*)*"
+    r"REPLACE\s+(?:(?:LOW_PRIORITY|DELAYED)\s+)?(?:INTO\s+)?"
+    r"(?:`?([A-Za-z_]\w*)`?\s*\.\s*)?`?([A-Za-z_]\w*)`?"
+)
+
+# Palavra-chave que abre a instrução. A heurística usa isto antes de procurar
+# palavras-chave no texto inteiro, para um valor como ``'update'`` não trocar o tipo.
+_LEADING_KEYWORD_RE = re.compile(
+    r"(?is)^\s*(?:(?:--[^\n]*\n|#[^\n]*\n|/\*.*?\*/)\s*)*"
+    r"(SELECT|INSERT|UPDATE|DELETE|REPLACE|WITH|CALL)\b"
+)
+
+
+def _split_sql(sql: str) -> list[str]:
+    """Divide instruções por ``;`` fora de strings e comentários.
+
+    O sqlglot parseia o literal inteiro, mas a heurística precisa do recorte de cada
+    instrução para não herdar o tipo (``SELECT``/``UPDATE``/...) de outra. Respeita
+    aspas escapadas (``\\'``), aspas dobradas (``''``), backticks e os comentários
+    ``--``, ``#`` e ``/* */``.
+    """
+    chunks: list[str] = []
+    start = index = 0
+    length = len(sql)
+    quote = ""
+
+    while index < length:
+        char = sql[index]
+        if quote:
+            if char == "\\" and quote in "'\"":
+                index += 2
+                continue
+            if char == quote:
+                if index + 1 < length and sql[index + 1] == quote:
+                    index += 2
+                    continue
+                quote = ""
+            index += 1
+            continue
+        if char in "'\"`":
+            quote = char
+            index += 1
+            continue
+        if char == "-" and sql.startswith("--", index):
+            end = sql.find("\n", index)
+            index = length if end == -1 else end + 1
+            continue
+        if char == "#":
+            end = sql.find("\n", index)
+            index = length if end == -1 else end + 1
+            continue
+        if char == "/" and sql.startswith("/*", index):
+            end = sql.find("*/", index + 2)
+            index = length if end == -1 else end + 2
+            continue
+        if char == ";":
+            chunks.append(sql[start:index])
+            start = index + 1
+        index += 1
+
+    chunks.append(sql[start:])
+    return [chunk for chunk in chunks if chunk.strip()]
+
+
+def _prepare_statement(sql: str) -> tuple[str, str | None]:
+    """Normaliza ``REPLACE`` para ``INSERT INTO`` e devolve o tipo original."""
+    match = _REPLACE_PREFIX_RE.match(sql)
+    if match is None:
+        return sql, None
+    return f"{match.group(1)}INSERT INTO {sql[match.end():]}", "REPLACE"
+
+
 def _analyze_heuristic(sql: str) -> set[tuple[str, str, str, str]]:
     upper = sql.upper()
-    if "DELETE" in upper:
+    leading = _LEADING_KEYWORD_RE.match(sql)
+    keyword = leading.group(1).upper() if leading else ""
+    if keyword in ("SELECT", "INSERT", "UPDATE", "DELETE", "REPLACE"):
+        kind = keyword
+    elif "DELETE" in upper:
         kind = "DELETE"
     elif "UPDATE" in upper:
         kind = "UPDATE"
@@ -470,6 +567,13 @@ def _analyze_heuristic(sql: str) -> set[tuple[str, str, str, str]]:
         else:
             operation = "read"
         entries.add((table, operation, kind, schema))
+
+    if kind == "REPLACE":
+        # ``REPLACE`` sem ``INTO`` (``REPLACE tb SET ...``) não é visto por
+        # ``_TABLE_REF_RE``: o alvo vem logo depois da palavra-chave.
+        target = _REPLACE_TARGET_RE.match(sql)
+        if target is not None:
+            entries.add((target.group(2), "write", kind, target.group(1) or ""))
     return entries
 
 
@@ -509,48 +613,62 @@ def _parse_cached(sql: str, dialect: str):
 
 def _analyze_sql(
     sql: str, dialect: str = "mysql"
-) -> tuple[list[tuple[str, str, str, str]], str, tuple | None]:
+) -> tuple[list[tuple[str, str, str, str]], str, list | None]:
     """Devolve (entradas, confiança, statements), com confiança parsed | heuristic.
 
     Cada entrada é ``(tabela, operação, tipo, schema)``. O schema é o nome literal
     (``db.tabela``), a expressão PHP que começa com ``$`` (``{$this->db}.tabela``
     → ``$this->db``) ou vazio quando a tabela não é qualificada.
+
+    As instruções são recortadas por ``;`` (fora de strings/comentários) para que cada
+    uma tenha o seu próprio ``statement_kind``. ``REPLACE`` é normalizado para
+    ``INSERT`` antes do parse: o sqlglot não o modela e cairia em ``exp.Command``
+    com warning, tratando o alvo como leitura.
     """
     sql, refs = _mask_schema_refs(sql)
-    statements = _parse_cached(sql, dialect)
-    if statements is None:
-        return _unmask_schema(_analyze_heuristic(sql), refs), "heuristic", None
 
     entries: set[tuple[str, str, str, str]] = set()
+    statements: list = []
     confidence = "parsed"
 
-    for stmt in statements:
-        if stmt is None:
+    for chunk in _split_sql(sql):
+        prepared, replace_kind = _prepare_statement(chunk)
+        parsed = _parse_cached(prepared, dialect)
+        if not parsed:
+            found = _analyze_heuristic(chunk)
+            entries |= found
+            if found:
+                confidence = "heuristic"
             continue
 
-        if isinstance(stmt, exp.Command):
-            # sqlglot não modela tudo (ex.: REPLACE INTO com lista de colunas).
-            entries |= _analyze_heuristic(sql)
-            confidence = "heuristic"
-        elif isinstance(stmt, exp.Select):
-            for table in stmt.find_all(exp.Table):
-                entries.add((table.name, "read", "SELECT", table.db))
-        elif isinstance(stmt, exp.Insert):
-            entries |= _write_entries(stmt, "INSERT")
-        elif isinstance(stmt, exp.Update):
-            entries |= _write_entries(stmt, "UPDATE")
-        elif isinstance(stmt, exp.Delete):
-            entries |= _write_entries(stmt, "DELETE")
-        else:
-            for table in stmt.find_all(exp.Table):
-                entries.add((table.name, "read", "OTHER", table.db))
+        for stmt in parsed:
+            if stmt is None:
+                continue
+            statements.append(stmt)
+
+            if isinstance(stmt, exp.Command):
+                # sqlglot não modela tudo; a heurística lê só esta instrução.
+                entries |= _analyze_heuristic(chunk)
+                confidence = "heuristic"
+            elif isinstance(stmt, exp.Select):
+                for table in stmt.find_all(exp.Table):
+                    entries.add((table.name, "read", "SELECT", table.db))
+            elif isinstance(stmt, exp.Insert):
+                entries |= _write_entries(stmt, replace_kind or "INSERT")
+            elif isinstance(stmt, exp.Update):
+                entries |= _write_entries(stmt, "UPDATE")
+            elif isinstance(stmt, exp.Delete):
+                entries |= _write_entries(stmt, "DELETE")
+            else:
+                for table in stmt.find_all(exp.Table):
+                    entries.add((table.name, "read", "OTHER", table.db))
 
     if not entries:
         entries |= _analyze_heuristic(sql)
         if entries:
             confidence = "heuristic"
 
-    return _unmask_schema(entries, refs), confidence, statements
+    return _unmask_schema(entries, refs), confidence, (statements or None)
 
 
 def python_tables(text: str, dialect: str = "mysql") -> list[str]:

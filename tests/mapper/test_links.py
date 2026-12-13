@@ -1,4 +1,5 @@
 import json
+import logging
 
 from automate_pack_mapper.tasks import links
 from automate_pack_mapper.core.task_types import TaskContext
@@ -166,6 +167,164 @@ def test_multi_table_delete_marks_target_write_and_join_read(tmp_path):
     assert nf == {("write", "DELETE")}
     assert extra == {("read", "DELETE")}
     assert "n" not in {item["table"] for item in links_data}
+
+
+def test_replace_into_is_write_and_parsed(tmp_path, caplog):
+    # O sqlglot não modela REPLACE: sem a normalização ele loga "unsupported syntax"
+    # e devolve exp.Command, caindo na heurística com confidence heuristic.
+    links._parse_cached.cache_clear()
+    ctx = _context(
+        tmp_path,
+        {
+            "replace.php": (
+                "<?php\n"
+                '$sql = "REPLACE INTO tb_nf (id_cli, total) VALUES (1, 2)";\n'
+            )
+        },
+    )
+
+    with caplog.at_level(logging.WARNING, logger="sqlglot"):
+        links.handle(ctx, {"file": "replace.php"})
+
+    assert not [
+        record for record in caplog.records if "unsupported syntax" in record.getMessage()
+    ]
+
+    entries = _by_table(_links(tmp_path), "tb_nf")
+    assert {
+        (item["operation"], item["statement_kind"], item["confidence"]) for item in entries
+    } == {("write", "REPLACE", "parsed")}
+
+
+def test_replace_without_into_is_write(tmp_path):
+    ctx = _context(
+        tmp_path,
+        {
+            "replace_set.php": '<?php\n$sql = "REPLACE tb_nf SET total = 2";\n',
+            "replace_values.php": (
+                '<?php\n$sql = "REPLACE tb_nf (id_cli, total) VALUES (1, 2)";\n'
+            ),
+        },
+    )
+    links.handle(ctx, {})
+
+    entries = _by_table(_links(tmp_path), "tb_nf")
+    assert {item["file"] for item in entries} == {"replace_set.php", "replace_values.php"}
+    assert {
+        (item["operation"], item["statement_kind"], item["confidence"]) for item in entries
+    } == {("write", "REPLACE", "parsed")}
+
+
+def test_replace_low_priority_is_write(tmp_path):
+    ctx = _context(
+        tmp_path,
+        {
+            "replace_prio.php": (
+                "<?php\n"
+                '$sql = "REPLACE LOW_PRIORITY INTO tb_nf (id_cli) VALUES (1)";\n'
+            )
+        },
+    )
+    links.handle(ctx, {})
+
+    entries = _by_table(_links(tmp_path), "tb_nf")
+    assert {
+        (item["operation"], item["statement_kind"], item["confidence"]) for item in entries
+    } == {("write", "REPLACE", "parsed")}
+
+
+def test_replace_select_reads_source_tables(tmp_path):
+    ctx = _context(
+        tmp_path,
+        {
+            "replace_select.php": (
+                "<?php\n"
+                '$sql = "REPLACE INTO tb_nf (id_cli) '
+                'SELECT p.id_cli FROM tb_pedidos p '
+                'JOIN tb_clientes c ON c.id_cli = p.id_cli";\n'
+            )
+        },
+    )
+    links.handle(ctx, {"file": "replace_select.php"})
+
+    links_data = _links(tmp_path)
+    nf = {(item["operation"], item["statement_kind"]) for item in _by_table(links_data, "tb_nf")}
+    pedidos = {
+        (item["operation"], item["statement_kind"]) for item in _by_table(links_data, "tb_pedidos")
+    }
+    clientes = {
+        (item["operation"], item["statement_kind"])
+        for item in _by_table(links_data, "tb_clientes")
+    }
+    assert nf == {("write", "REPLACE")}
+    assert pedidos == {("read", "REPLACE")}
+    assert clientes == {("read", "REPLACE")}
+
+
+def test_multi_statement_literal_keeps_each_statement_kind(tmp_path):
+    ctx = _context(
+        tmp_path,
+        {
+            "multi.php": (
+                "<?php\n"
+                '$sql = "SELECT * FROM tb_clientes; '
+                'REPLACE INTO tb_nf (id_cli) VALUES (1)";\n'
+            )
+        },
+    )
+    links.handle(ctx, {"file": "multi.php"})
+
+    links_data = _links(tmp_path)
+    assert {
+        (item["operation"], item["statement_kind"], item["confidence"])
+        for item in _by_table(links_data, "tb_clientes")
+    } == {("read", "SELECT", "parsed")}
+    assert {
+        (item["operation"], item["statement_kind"], item["confidence"])
+        for item in _by_table(links_data, "tb_nf")
+    } == {("write", "REPLACE", "parsed")}
+
+
+def test_replace_inside_string_value_is_not_a_table(tmp_path):
+    ctx = _context(
+        tmp_path,
+        {
+            "nota.php": (
+                "<?php\n"
+                '$sql = "SELECT * FROM tb_clientes WHERE obs = \'replace into tb_falsa\'";\n'
+            )
+        },
+    )
+    links.handle(ctx, {"file": "nota.php"})
+
+    assert {item["table"] for item in _links(tmp_path)} == {"tb_clientes"}
+
+
+def test_split_sql_ignores_semicolons_in_strings_and_comments():
+    sql = (
+        "SELECT ';' FROM tb_a WHERE nota = \"x;y\"; "
+        "-- comentário; com ponto e vírgula\n"
+        "UPDATE tb_b SET a = 1; /* outro; */ DELETE FROM tb_c"
+    )
+
+    assert [chunk.strip() for chunk in links._split_sql(sql)] == [
+        "SELECT ';' FROM tb_a WHERE nota = \"x;y\"",
+        "-- comentário; com ponto e vírgula\nUPDATE tb_b SET a = 1",
+        "/* outro; */ DELETE FROM tb_c",
+    ]
+
+
+def test_heuristic_kind_follows_leading_keyword():
+    entries = links._analyze_heuristic(
+        "REPLACE INTO tb_nf (id, obs) VALUES (1, 'update'), (2, 'delete')"
+    )
+    assert ("tb_nf", "write", "REPLACE", "") in entries
+
+    entries = links._analyze_heuristic(
+        "INSERT INTO tb_nf (id, obs) VALUES (1, 'delete') "
+        "ON DUPLICATE KEY UPDATE obs = 'x'"
+    )
+    assert ("tb_nf", "write", "INSERT", "") in entries
 
 
 def test_unparseable_sql_is_marked_heuristic(tmp_path):
