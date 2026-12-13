@@ -30,23 +30,19 @@ def test_write_default_config_keeps_existing_unless_forced(tmp_path):
     )
     base = tmp_path / "automate.json"
     base.write_text("{}\n", encoding="utf-8")
-    overlay = base.with_name("automate.local.json")
 
     target = config_template.write_default_config(root, target_config=base)
     assert target == base
-    data = json.loads(overlay.read_text(encoding="utf-8"))
+    data = json.loads(base.read_text(encoding="utf-8"))
     assert data["mapper"]["workspace"].endswith("/workspace")
 
     data["mapper"]["workspace"] = "/manual"
-    overlay.write_text(json.dumps(data), encoding="utf-8")
+    base.write_text(json.dumps(data), encoding="utf-8")
     config_template.write_default_config(root, target_config=base)
-    assert (
-        json.loads(overlay.read_text(encoding="utf-8"))["mapper"]["workspace"]
-        == "/manual"
-    )
+    assert json.loads(base.read_text(encoding="utf-8"))["mapper"]["workspace"] == "/manual"
 
     config_template.write_default_config(root, target_config=base, force=True)
-    assert json.loads(overlay.read_text(encoding="utf-8"))["mapper"][
+    assert json.loads(base.read_text(encoding="utf-8"))["mapper"][
         "workspace"
     ].endswith("/workspace")
 
@@ -74,8 +70,9 @@ def test_install_calls_plugin_installer(tmp_path, monkeypatch):
 
     written = {}
 
-    def fake_write(root, force=False):
+    def fake_write(root, force=False, target_config=None, workspace=None):
         written["force"] = force
+        written["workspace"] = workspace
         return Path(root) / "workspace" / "mapper.yaml"
 
     monkeypatch.setattr(ops, "PLUGIN_ROOT", plugin)
@@ -109,7 +106,11 @@ def test_install_passes_python_override_and_stream(tmp_path, monkeypatch):
 
     monkeypatch.setattr(ops, "PLUGIN_ROOT", plugin)
     monkeypatch.setattr(ops, "run_process", fake_run)
-    monkeypatch.setattr(ops, "write_default_config", lambda root, force=False: Path(root) / "workspace" / "mapper.yaml")
+    monkeypatch.setattr(
+        ops,
+        "write_default_config",
+        lambda root, force=False, **kwargs: Path(root) / "workspace" / "mapper.yaml",
+    )
     monkeypatch.setattr(
         ops, "resolve_config", lambda *a, **k: str(tmp_path / "sem-config.json")
     )
@@ -266,4 +267,118 @@ def test_write_config_force_preserves_projects(tmp_path, monkeypatch):
     data = json.loads(overlay.read_text(encoding="utf-8"))["mapper"]
     assert data["projects"] == {"cli": {}}
     assert data["workspace"] == config_template.STATE_WORKSPACE.as_posix()
+    assert "preservado" in note
+
+
+def _fake_installer(monkeypatch, tmp_path):
+    """install.ps1 falso + escrita de config registrada em ``written``."""
+    import json
+
+    plugin = tmp_path / "mapper"
+    plugin.mkdir()
+    (plugin / "install.ps1").write_text("# fake\n", encoding="utf-8")
+    base = tmp_path / "automate.json"
+    base.write_text("{}\n", encoding="utf-8")
+    written = {}
+
+    def fake_run(cmd, cwd=None, timeout=60, shell=False, env=None, stream=None):
+        return ProcessResult(0, "ok", "")
+
+    def fake_write(root, force=False, target_config=None, workspace=None):
+        written["force"] = force
+        written["target"] = target_config
+        written["workspace"] = workspace
+        return base
+
+    from automate_pack_mapper.core import config as config_mod
+
+    def fake_section(values, path=None, force=False):
+        written["values"] = values
+        written["path"] = path
+        written["section_force"] = force
+        return str(path or base)
+
+    monkeypatch.setattr(ops, "PLUGIN_ROOT", plugin)
+    monkeypatch.setattr(ops, "run_process", fake_run)
+    monkeypatch.setattr(ops, "write_default_config", fake_write)
+    monkeypatch.setattr(config_mod, "write_section", fake_section)
+    return written
+
+
+def test_install_flags_write_overrides(tmp_path, monkeypatch):
+    import os
+
+    written = _fake_installer(monkeypatch, tmp_path)
+
+    result = ops.install(
+        repo="C:/projetos/exemplo",
+        stack="dotnet-sqlserver",
+        workspace="C:/mapper-ws",
+        encoding="cp1252",
+        db_name="locadora",
+        schema_dump="C:/dumps/schema.sql",
+        project="demo",
+    )
+
+    assert result.success is True
+    override = written["values"]["projects"]["demo"]
+    assert override["legacy"]["repo_path"] == os.path.abspath("C:/projetos/exemplo")
+    assert override["legacy"]["schema_dump"] == os.path.abspath("C:/dumps/schema.sql")
+    assert override["legacy"]["stack"] == "dotnet-sqlserver"
+    assert override["legacy"]["encoding"] == "cp1252"
+    assert override["legacy"]["db_name"] == "locadora"
+    assert override["workspace"] == os.path.abspath("C:/mapper-ws")
+    # Com ``--project`` o workspace explícito vai no bloco do projeto, não no base.
+    assert written["workspace"] is None
+    assert written["section_force"] is True
+
+
+def test_install_without_flags_keeps_the_section(tmp_path, monkeypatch):
+    written = _fake_installer(monkeypatch, tmp_path)
+
+    result = ops.install()
+
+    assert result.success is True
+    assert "values" not in written
+
+
+def test_install_check_only_does_not_write(tmp_path, monkeypatch):
+    written = _fake_installer(monkeypatch, tmp_path)
+
+    result = ops.install(check_only=True, repo="C:/projetos/exemplo")
+
+    assert result.success is True
+    assert written == {}
+
+
+def test_write_config_flags_apply_overrides_and_preserve_projects(
+    tmp_path, monkeypatch
+):
+    import json
+    import os
+
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("AUTOMATE_HOME", str(home))
+    monkeypatch.delenv("AUTOMATE_CONFIG", raising=False)
+    (home / "automate.json").write_text("{}\n", encoding="utf-8")
+    overlay = home / "automate.local.json"
+    overlay.write_text(
+        json.dumps({"mapper": {"projects": {"keep": {"legacy": {"stack": "python"}}}}}),
+        encoding="utf-8",
+    )
+
+    target, note = ops._write_config(
+        overrides={
+            "legacy": {"repo_path": os.path.abspath("C:/projetos/exemplo")},
+            "workspace": os.path.abspath("C:/mapper-ws"),
+        },
+        workspace_abs=os.path.abspath("C:/mapper-ws"),
+    )
+
+    assert target == str(overlay)
+    data = json.loads(overlay.read_text(encoding="utf-8"))["mapper"]
+    assert data["projects"] == {"keep": {"legacy": {"stack": "python"}}}
+    assert data["legacy"]["repo_path"] == os.path.abspath("C:/projetos/exemplo")
+    assert data["workspace"] == os.path.abspath("C:/mapper-ws")
     assert "preservado" in note

@@ -23,6 +23,24 @@ PROJECT_OPTION = Option(
 YES_OPTION = Option("yes", type="bool", help="Aprova escritas sem perguntar")
 DRY_RUN_OPTION = Option("dry-run", type="bool", help="Simula sem executar")
 NO_CLIPBOARD_OPTION = Option("no-clipboard", type="bool", help="Não copia o resultado")
+JSON_OPTION = Option("json", type="bool", help="Saída em JSON puro")
+SET_OPTION = Option(
+    "set",
+    metavar="chave=valor|json",
+    help="Grava uma atribuição (chave=valor) ou um objeto JSON",
+)
+GET_OPTION = Option("get", metavar="chave", help="Lê uma chave da config efetiva")
+
+# Perfis de stack aceitos por ``install --stack`` (espelha ``profiles``).
+STACK_CHOICES = (
+    "php-mysql",
+    "python",
+    "java-oracle",
+    "dotnet-sqlserver",
+    "ruby-postgres",
+    "node-postgres",
+    "custom",
+)
 
 
 @dataclass(frozen=True)

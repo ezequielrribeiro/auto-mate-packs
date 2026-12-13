@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from automate_pack_mapper.core.pack_manifest import (
     CONFIG_OPTION,
+    GET_OPTION,
+    JSON_OPTION,
     NO_CLIPBOARD_OPTION,
     PROJECT_OPTION,
+    SET_OPTION,
+    STACK_CHOICES,
     MapperPackManifest,
 )
 from automate.packs.args import Action, Option
@@ -78,6 +82,19 @@ PACK = MapperPackManifest(
                 Option("python", metavar="caminho", help="Interpretador do CLI"),
                 CONFIG_OPTION,
                 PROJECT_OPTION,
+                Option("workspace", metavar="dir", help="Workspace do projeto"),
+                Option("repo", metavar="dir", help="Repositório do sistema legado"),
+                Option(
+                    "stack",
+                    metavar="perfil",
+                    choices=STACK_CHOICES,
+                    help="Perfil de stack (" + ", ".join(STACK_CHOICES) + ")",
+                ),
+                Option("encoding", metavar="codec", help="Encoding dos fontes"),
+                Option("db-name", metavar="db", help="Nome do banco"),
+                Option("db-container", metavar="nome", help="Contêiner do MySQL"),
+                Option("app-container", metavar="nome", help="Contêiner da aplicação"),
+                Option("schema-dump", metavar="arquivo", help="Dump do schema"),
             ),
         ),
         "prepare": SubCommand(
@@ -94,7 +111,13 @@ PACK = MapperPackManifest(
             "",
             f"{_HANDLERS}.lifecycle:config",
             "Mostra caminhos, ferramentas e perfil de stack",
-            options=(CONFIG_OPTION, PROJECT_OPTION),
+            options=(
+                CONFIG_OPTION,
+                PROJECT_OPTION,
+                SET_OPTION,
+                GET_OPTION,
+                JSON_OPTION,
+            ),
         ),
         "projects": SubCommand(
             "",

@@ -96,6 +96,27 @@ def test_read_denies_path_outside_allowed_roots(tmp_path):
     assert result.status == "denied"
 
 
+def test_allowed_roots_include_repo_and_workspace(tmp_path):
+    import os
+
+    import pytest
+
+    from automate_pack_mapper.core.util import allowed_roots, ensure_allowed
+
+    ctx = _context(tmp_path)
+    foreign = tmp_path / "foreign"
+    foreign.mkdir()
+    ctx.config["policy"] = {"allowed_roots": [str(foreign)]}
+
+    roots = allowed_roots(ctx)
+
+    assert os.path.abspath(str(tmp_path / "repo")) in roots
+    assert os.path.abspath(str(tmp_path / "ws")) in roots
+    assert ensure_allowed(ctx, "cadastro/cliente.php").endswith("cliente.php")
+    with pytest.raises(PermissionError):
+        ensure_allowed(ctx, "../../README.md")
+
+
 def test_outline_lists_symbols_and_imports(tmp_path):
     ctx = _context(tmp_path)
 

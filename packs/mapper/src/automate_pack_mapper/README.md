@@ -98,9 +98,11 @@ altera o `sys.path` do processo.
 ## Instalação
 
 ```powershell
-python automate.py mapper install
-python automate.py mapper install --check-only
-python automate.py mapper install --force
+auto-mate /mapper install
+auto-mate /mapper install --check-only
+auto-mate /mapper install --force
+auto-mate /mapper install --repo C:/projetos/locadora --stack php-mysql --workspace C:/mapas
+auto-mate /mapper install --project locadora --repo C:/projetos/locadora --db-name rotacar
 ```
 
 O instalador é idempotente e retomável: cada etapa que toca o disco tem retry, depend?ncias
@@ -113,10 +115,20 @@ registro e `PATH`
 
 | Flag | Efeito |
 |---|---|
-| `--check-only` | Só valida pré-requisitos, caminhos e permissão de escrita |
-| `--skip-docker` | Permite instalar em máquina sem Docker |
-| `--force` | Regenera a configuração mesmo se já existir |
+| `--check-only` | Só valida pré-requisitos, caminhos e permissão de escrita; não grava config |
+| `--skip-docker` | Aceito por compatibilidade; Docker só é exigido por `db:*` ao vivo |
+| `--force` | Regenera a configuração mesmo se já existir (preserva `projects`) |
 | `--python CAMINHO` | Força o interpretador do CLI |
+| `--config CAMINHO` | Grava em outro arquivo (JSON) em vez do overlay local |
+| `--project NOME` | Grava as flags em `mapper.projects.<NOME>` |
+| `--workspace DIR` | Workspace do projeto (absoluto) |
+| `--repo DIR` | `legacy.repo_path` do sistema legado (absoluto) |
+| `--stack PERFIL` | `legacy.stack`: `php-mysql`, `python`, `java-oracle`, `dotnet-sqlserver`, `ruby-postgres`, `node-postgres`, `custom` |
+| `--encoding CODEC` | `legacy.encoding` |
+| `--db-name DB` | `legacy.db_name` |
+| `--db-container NOME` | `legacy.db_container` |
+| `--app-container NOME` | `legacy.app_container` |
+| `--schema-dump ARQUIVO` | `legacy.schema_dump` (absoluto) |
 
 Para reinstalar as depend?ncias, rode `/mapper install --force`.
 
@@ -561,12 +573,36 @@ O `db:links` parseia cada SQL uma única vez (memoizado) e ignora bundles
 
 ## Configuração
 
-Gerada pelo `install.ps1` como a seção **`mapper`** do `automate.local.json`
+Gerada pelo `/mapper install` como a seção **`mapper`** do `automate.local.json`
 (overlay local da config única; o `automate.json` versionado pode trazer defaults).
-O template (`mapper.example.yaml`) usa caminhos relativos ao plugin; o instalador troca
-o marcador `{{PLUGIN_ROOT}}` pelo caminho absoluto e converte o YAML em JSON.
+O template (`mapper.example.json`) usa caminhos relativos ao plugin; o instalador troca
+os marcadores `{{PLUGIN_ROOT}}`, `{{WORKSPACE}}` e `{{PYTHON}}` pelos caminhos absolutos.
 Precedência: `--config` → `MAPPER_CONFIG`/`HARNESS_CONFIG` → seção `mapper` (ou
-`harness` legada) do `automate.json` → `workspace/mapper.yaml`/`harness.yaml` legado.
+`harness` legada) do `automate.json` → `workspace/mapper.yaml`/`harness.yaml` legado
+(YAML é somente leitura).
+
+### Escrita pontual (`config --set`/`--get`)
+
+`--set` aceita **uma** atribuição por chamada (`chave=valor`) ou um objeto JSON com a
+forma da seção; para vários campos de uma vez, use o objeto JSON. O caminho é sempre
+relativo à seção `mapper` (`projects.<nome>.legacy.stack` para um projeto).
+
+```text
+auto-mate /mapper config --set legacy.repo_path=C:/projetos/locadora
+auto-mate /mapper config --set '{"legacy":{"stack":"php-mysql"},"workspace":"C:/mapas"}'
+auto-mate /mapper config --get legacy.repo_path --json
+auto-mate /mapper config --project locadora --get legacy.stack --json
+```
+
+O valor passa por `json.loads` quando possível (`true`, `3`, `[".go"]` viram tipos;
+`C:\x` continua string) e `workspace`/`legacy.repo_path`/`legacy.schema_dump` são
+gravados como caminhos absolutos. Sem `--config`, a escrita vai para o overlay
+`automate.local.json`; com `--config <arquivo>.json`, o próprio arquivo é atualizado.
+`--json` imprime JSON puro; sem ele, saem as linhas `config:`/`set:`/`key:`.
+
+`legacy.repo_path` e o workspace do projeto entram **sempre** em `allowed_roots`
+(independentemente de `policy.allowed_roots`), para que `install --repo/--workspace`
+funcione sem editar a política.
 
 Campos relevantes:
 
@@ -595,7 +631,7 @@ Campos relevantes:
 | `legacy.db_name` | `db:snapshot`, `db:query` | Banco consultado |
 | `legacy.schema_dump` | `db:snapshot` fallback | Estrutura sem dados |
 | `tools.rg` | `code:search`, `code:symbol` | Padrão: `rg` do PATH |
-| `policy.allowed_roots` | leitura/escrita | Inclua repo e workspace |
+| `policy.allowed_roots` | leitura/escrita | Raízes extras; o repo e o workspace do projeto são sempre permitidos |
 
 ## Adicionar um projeto real
 

@@ -183,6 +183,141 @@ def _load_section(path: str | None = None) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Escrita (``install --<flag>`` e ``config --set``)
+# ---------------------------------------------------------------------------
+# Chaves cujo valor é um caminho: normalizadas para absolutas antes de gravar.
+_PATH_KEYS = {
+    "workspace",
+    "legacy.repo_path",
+    "legacy.schema_dump",
+}
+
+
+def _check_key(key: str) -> str:
+    """Valida um caminho pontuado (``legacy.repo_path``)."""
+    key = str(key or "").strip()
+    if not key or any(not part.strip() for part in key.split(".")):
+        raise ConfigError(f"chave inválida: {key!r} (use chave.subchave)")
+    return key
+
+
+def merge_values(entries) -> dict:
+    """``[(chave, valor)]`` -> dicionário aninhado (a última chave vence)."""
+    result: dict = {}
+    for key, value in entries:
+        parts = _check_key(key).split(".")
+        node = result
+        for part in parts[:-1]:
+            child = node.get(part)
+            if not isinstance(child, dict):
+                child = {}
+                node[part] = child
+            node = child
+        node[parts[-1]] = value
+    return result
+
+
+def parse_assignment(text: str) -> tuple[str, object]:
+    """``legacy.stack=python`` -> ``("legacy.stack", "python")``.
+
+    O valor passa por ``json.loads``; o que não for JSON válido continua string
+    (assim ``true``/``3``/``[".go"]`` viram tipos e ``C:\\x`` continua caminho).
+    """
+    key, separator, raw = str(text).partition("=")
+    if not separator or not key.strip():
+        raise ConfigError(f"use chave=valor em --set (recebido {text!r})")
+    key = _check_key(key)
+    value = raw.strip()
+    if key in _PATH_KEYS and value:
+        value = os.path.abspath(os.path.expanduser(value))
+    try:
+        return key, json.loads(value)
+    except ValueError:
+        return key, value
+
+
+def _normalize_paths(values: dict, prefix: str = "") -> dict:
+    """Normaliza as chaves de caminho conhecidas (``workspace``, ``legacy.*``)."""
+    result = {}
+    for key, value in values.items():
+        path = f"{prefix}.{key}" if prefix else str(key)
+        if path in _PATH_KEYS and isinstance(value, str) and value:
+            result[key] = os.path.abspath(os.path.expanduser(value))
+        elif isinstance(value, dict):
+            result[key] = _normalize_paths(value, path)
+        else:
+            result[key] = value
+    return result
+
+
+def parse_values(text: str) -> dict:
+    """``--set`` aceita ``chave=valor`` ou um objeto JSON com a forma da seção."""
+    raw = str(text or "").strip()
+    if raw.startswith("{"):
+        try:
+            data = json.loads(raw)
+        except ValueError as exc:
+            raise ConfigError(f"--set com JSON inválido: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ConfigError("--set com JSON exige um objeto")
+        return _normalize_paths(data)
+    key, value = parse_assignment(raw)
+    return merge_values([(key, value)])
+
+
+def write_section(values: dict, path: str | None = None, force: bool = False) -> str:
+    """Grava ``values`` na seção ``mapper`` e devolve o arquivo alterado.
+
+    Sem ``path`` (ou com o ``automate.json`` da raiz) a escrita vai para o
+    overlay ``automate.local.json``. Com um ``.json`` explícito, o próprio
+    arquivo é atualizado. YAML legado é somente leitura. Sem ``force``, uma
+    seção já preenchida é preservada.
+    """
+    target = str(path or _root_config_path())
+    if target.lower().endswith((".yaml", ".yml")):
+        raise ConfigError(
+            "configuração YAML legada é somente leitura; grave a seção 'mapper' "
+            f"do automate.json (recebido {target})"
+        )
+
+    if _is_root_config(target):
+        from automate.packs.config import set_section
+
+        overlay, _written = set_section(
+            "mapper", dict(values), path=target, force=force
+        )
+        return str(overlay)
+
+    data = _read_json(target) or {}
+    section = data.get("mapper")
+    if isinstance(section, dict):
+        if section and not force:
+            return os.path.abspath(target)
+        data["mapper"] = _deep_merge(section, dict(values))
+    elif "workspace" in data or "legacy" in data:
+        if not force:
+            return os.path.abspath(target)
+        data = _deep_merge(data, dict(values))
+    else:
+        data["mapper"] = _deep_merge({}, dict(values))
+    os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    return os.path.abspath(target)
+
+
+def get_value(config: dict, key: str):
+    """Valor de um caminho pontuado na config efetiva."""
+    node = config
+    for part in _check_key(key).split("."):
+        if not isinstance(node, dict) or part not in node:
+            raise ConfigError(f"chave não encontrada: {key}")
+        node = node[part]
+    return node
+
+
+# ---------------------------------------------------------------------------
 # Projetos
 # ---------------------------------------------------------------------------
 def _deep_merge(base: dict, overlay: dict) -> dict:

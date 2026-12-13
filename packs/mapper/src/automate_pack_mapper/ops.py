@@ -287,33 +287,66 @@ def _run_task(
 # ---------------------------------------------------------------------------
 # install
 # ---------------------------------------------------------------------------
+def _absolute(value: str) -> str:
+    return os.path.abspath(os.path.expanduser(str(value)))
+
+
+def _section_exists(config_path_arg: str | None = None) -> bool:
+    """A seção ``mapper`` já existe (base + overlay)?"""
+    from automate_pack_mapper.core.config import _load_section
+
+    try:
+        base = config_path_arg or resolve_config(config_path_arg)
+        if not base:
+            return False
+        _load_section(base)
+    except Exception:  # noqa: BLE001 - config ausente/incompleta
+        return False
+    return True
+
+
 def _write_config(
     config_path_arg: str | None = None,
     force: bool = False,
     project: str | None = None,
+    overrides: dict | None = None,
+    workspace_abs: str | None = None,
 ) -> tuple[str, str]:
-    """Garante a seção ``mapper`` sem apagar ``projects`` já declarados."""
-    try:
-        from automate_pack_mapper.core.config import project_overview
+    """Garante a seção ``mapper`` e aplica ``overrides``, sem apagar ``projects``."""
+    from automate_pack_mapper.core.config import project_overview, write_section
 
-        base = config_path_arg or resolve_config(config_path_arg)
+    overrides = overrides or {}
+    base = config_path_arg or resolve_config(config_path_arg)
+
+    try:
         overview = project_overview(base)
     except Exception:  # noqa: BLE001 - config ausente/incompleta: grava o padrão
         overview = {}
 
     declared = overview.get("projects") or {}
-    if declared and not force:
+    exists = bool(overview.get("path")) and _section_exists(config_path_arg)
+    if exists and not force and not overrides:
         chosen = f"; projeto: {project}" if project else ""
         return (
-            str(overview.get("path") or resolve_config(config_path_arg) or ""),
+            str(overview.get("path")),
             f"seção mapper com {len(declared)} projeto(s) preservada{chosen}",
         )
 
     path = write_default_config(
         PLUGIN_ROOT,
         force=force,
+        workspace=None if project else workspace_abs,
         **({"target_config": config_path_arg} if config_path_arg else {}),
     )
+
+    if overrides:
+        values = {"projects": {project: overrides}} if project else overrides
+        path = write_section(
+            values,
+            path=str(path) if config_path_arg else None,
+            force=True,
+        )
+
     note = f"projeto: {project}" if project else ""
     if declared:
         note = (
@@ -324,6 +357,75 @@ def _write_config(
     return str(path), note
 
 
+def write_config_values(
+    text: str,
+    config_path_arg: str | None = None,
+    project: str | None = None,
+) -> dict:
+    """``config --set``: grava uma atribuição ou um objeto JSON."""
+    from automate_pack_mapper.core.config import parse_values, write_section
+
+    values = parse_values(text)
+    if not _section_exists(config_path_arg):
+        write_default_config(
+            PLUGIN_ROOT,
+            **({"target_config": config_path_arg} if config_path_arg else {}),
+        )
+    target = write_section(
+        values,
+        path=str(config_path_arg) if config_path_arg else None,
+        force=True,
+    )
+    return {"config": target, "set": values}
+
+
+def read_config_value(
+    key: str,
+    config_path_arg: str | None = None,
+    project: str | None = None,
+) -> dict:
+    """``config --get``: valor de um caminho pontuado na config efetiva."""
+    from automate_pack_mapper.core.config import get_value, load_config
+
+    config = load_config(config_path_arg, project)
+    return {"key": key, "value": get_value(config, key)}
+
+
+def _install_overrides(
+    workspace: str | None = None,
+    repo: str | None = None,
+    stack: str | None = None,
+    encoding: str | None = None,
+    db_name: str | None = None,
+    db_container: str | None = None,
+    app_container: str | None = None,
+    schema_dump: str | None = None,
+) -> dict:
+    """Flags do ``install`` -> seção ``mapper`` (só o que foi informado)."""
+    legacy: dict = {}
+    if repo:
+        legacy["repo_path"] = _absolute(repo)
+    if stack:
+        legacy["stack"] = str(stack)
+    if encoding:
+        legacy["encoding"] = str(encoding)
+    if db_name:
+        legacy["db_name"] = str(db_name)
+    if db_container:
+        legacy["db_container"] = str(db_container)
+    if app_container:
+        legacy["app_container"] = str(app_container)
+    if schema_dump:
+        legacy["schema_dump"] = _absolute(schema_dump)
+
+    values: dict = {}
+    if legacy:
+        values["legacy"] = legacy
+    if workspace:
+        values["workspace"] = _absolute(workspace)
+    return values
+
+
 def install(
     force: bool = False,
     skip_docker: bool = False,
@@ -331,6 +433,14 @@ def install(
     python_exe: str | None = None,
     config_path_arg: str | None = None,
     project: str | None = None,
+    workspace: str | None = None,
+    repo: str | None = None,
+    stack: str | None = None,
+    encoding: str | None = None,
+    db_name: str | None = None,
+    db_container: str | None = None,
+    app_container: str | None = None,
+    schema_dump: str | None = None,
 ) -> TaskResult:
     script = PLUGIN_ROOT / "install.ps1"
     if not script.is_file():
@@ -373,7 +483,23 @@ def install(
 
     ok = result.exit_code == 0
     if ok and not check_only:
-        target, note = _write_config(config_path_arg, force=force, project=project)
+        overrides = _install_overrides(
+            workspace=workspace,
+            repo=repo,
+            stack=stack,
+            encoding=encoding,
+            db_name=db_name,
+            db_container=db_container,
+            app_container=app_container,
+            schema_dump=schema_dump,
+        )
+        target, note = _write_config(
+            config_path_arg,
+            force=force,
+            project=project,
+            overrides=overrides,
+            workspace_abs=_absolute(workspace) if workspace else None,
+        )
         details = getattr(result, "combined", "")
         details = (details + f"\nconfig: {target}").strip()
         if note:

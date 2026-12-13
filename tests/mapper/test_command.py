@@ -36,6 +36,17 @@ def test_help_lists_lifecycle_and_contract_subcommands():
         assert removed not in text
 
 
+def test_usage_exposes_install_and_config_flags():
+    text = PackCommand(packs.manifests()["mapper"]).get_usage()
+    install = next(line for line in text.splitlines() if "/mapper install" in line)
+    config = next(line for line in text.splitlines() if "/mapper config" in line)
+
+    for flag in ("--repo", "--stack", "--workspace", "--project", "--encoding"):
+        assert flag in install
+    for flag in ("--set", "--get", "--json", "--project"):
+        assert flag in config
+
+
 def test_db_context_summarizes_schema_catalog(tmp_path):
     knowledge = tmp_path / "knowledge" / "db"
     knowledge.mkdir(parents=True)

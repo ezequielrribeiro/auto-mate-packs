@@ -97,3 +97,10 @@ def test_normalize_extension():
     assert normalize_extension("JAVA") == ".java"
     assert normalize_extension(".rb") == ".rb"
     assert normalize_extension("") == ""
+
+
+def test_stack_choices_mirror_the_profiles():
+    from automate_pack_mapper.core.pack_manifest import STACK_CHOICES
+
+    assert len(STACK_CHOICES) == len(set(STACK_CHOICES))
+    assert set(STACK_CHOICES) == set(STACK_PROFILES)

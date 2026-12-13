@@ -38,6 +38,11 @@ def slugify(value: str) -> str:
 
 
 def allowed_roots(ctx) -> list[str]:
+    """Raízes legíveis: as configuradas + o repo e o workspace do projeto.
+
+    O repo e o workspace sempre entram, porque ``install --repo/--workspace``
+    pode apontar para outro diretório sem reescrever ``policy.allowed_roots``.
+    """
     raw = (ctx.config.get("policy") or {}).get("allowed_roots") or []
     repo = legacy_repo(ctx)
     ws = workspace(ctx)
@@ -50,8 +55,9 @@ def allowed_roots(ctx) -> list[str]:
             .replace("${HARNESS_WORKSPACE}", ws)
         )
         roots.append(os.path.abspath(value))
-    if not roots:
-        roots = [repo, ws]
+    for root in (repo, ws):
+        if root not in roots:
+            roots.append(root)
     return roots
 
 

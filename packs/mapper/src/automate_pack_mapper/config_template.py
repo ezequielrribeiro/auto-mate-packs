@@ -74,19 +74,22 @@ def write_default_config(
     target_config=None,
     workspace=None,
 ) -> Path:
-    """Grava a seção ``mapper`` no overlay local e devolve a config base.
+    """Grava a seção ``mapper`` e devolve a config base.
 
-    ``target_config`` permite apontar para outro ``automate.json`` (usado
-    nos testes) e ``workspace`` troca o workspace padrão (state). Sem ``force``,
-    uma seção já preenchida é preservada.
+    ``target_config`` aponta outro arquivo: o ``automate.json`` da raiz recebe
+    a seção no overlay local; um ``.json`` explícito é atualizado nele mesmo.
+    ``workspace`` troca o workspace padrão (state). Sem ``force``, uma seção já
+    preenchida é preservada.
     """
+    from automate.packs.config import config_path as root_config_path
+
+    from automate_pack_mapper.core.config import write_section
+
     root = Path(plugin_root or PLUGIN_ROOT).resolve()
     data = render_dict(root, workspace)
 
-    from automate.packs.config import config_path as root_config_path, set_section
-
     base = Path(target_config) if target_config else Path(root_config_path())
-    set_section("mapper", data, path=str(base), force=force)
+    write_section(data, path=str(base), force=force)
     return base
 
 
