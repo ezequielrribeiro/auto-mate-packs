@@ -7,9 +7,10 @@ import sqlite3
 from datetime import datetime
 
 from automate_pack_mapper.core.config import resolve_path
+from automate_pack_mapper.core.databases import qualified_name, split_table_ref
 from automate_pack_mapper.core.util import legacy_repo, workspace
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_PATH = "knowledge/graph.sqlite"
 
 DDL = """
@@ -47,10 +48,17 @@ CREATE TABLE IF NOT EXISTS imports (
   confidence TEXT NOT NULL DEFAULT 'parsed'
 );
 CREATE INDEX IF NOT EXISTS idx_imports_file ON imports(file_path);
-CREATE TABLE IF NOT EXISTS tables (name TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS tables (
+  database TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  PRIMARY KEY (database, name)
+);
+CREATE INDEX IF NOT EXISTS idx_tables_name ON tables(name);
 CREATE TABLE IF NOT EXISTS table_ops (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   table_name TEXT NOT NULL,
+  database TEXT NOT NULL DEFAULT '',
+  schema TEXT,
   file_path TEXT NOT NULL,
   line INTEGER,
   op TEXT,
@@ -65,6 +73,8 @@ CREATE TABLE IF NOT EXISTS fk_inferred (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   from_table TEXT NOT NULL,
   to_table TEXT NOT NULL,
+  from_database TEXT NOT NULL DEFAULT '',
+  to_database TEXT NOT NULL DEFAULT '',
   columns_json TEXT,
   ref_columns_json TEXT,
   evidence TEXT,
@@ -88,6 +98,59 @@ CREATE TABLE IF NOT EXISTS index_cache (
 );
 """
 
+_TABLES_DDL = """
+CREATE TABLE tables (
+  database TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  PRIMARY KEY (database, name)
+)
+"""
+
+
+def _columns(conn: sqlite3.Connection, table: str) -> set[str]:
+    try:
+        rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    except sqlite3.Error:
+        return set()
+    return {str(row[1]) for row in rows}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Migra o store single-db (v1) para identidade (database, tabela)."""
+    existing = {
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()
+    }
+    if "tables" in existing and "database" not in _columns(conn, "tables"):
+        conn.execute("ALTER TABLE tables RENAME TO tables_legacy")
+        conn.execute(_TABLES_DDL)
+        conn.execute(
+            "INSERT OR IGNORE INTO tables(database, name) "
+            "SELECT '', name FROM tables_legacy"
+        )
+        conn.execute("DROP TABLE tables_legacy")
+    if "table_ops" in existing:
+        cols = _columns(conn, "table_ops")
+        if "database" not in cols:
+            conn.execute(
+                "ALTER TABLE table_ops ADD COLUMN database TEXT NOT NULL DEFAULT ''"
+            )
+        if "schema" not in cols:
+            conn.execute("ALTER TABLE table_ops ADD COLUMN schema TEXT")
+    if "fk_inferred" in existing:
+        cols = _columns(conn, "fk_inferred")
+        if "from_database" not in cols:
+            conn.execute(
+                "ALTER TABLE fk_inferred ADD COLUMN from_database TEXT NOT NULL DEFAULT ''"
+            )
+        if "to_database" not in cols:
+            conn.execute(
+                "ALTER TABLE fk_inferred ADD COLUMN to_database TEXT NOT NULL DEFAULT ''"
+            )
+    conn.commit()
+
 
 def db_path(ctx) -> str:
     configured = ((ctx.config or {}).get("graph") or {}).get("path")
@@ -101,6 +164,7 @@ def connect(ctx) -> sqlite3.Connection:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
+    _migrate(conn)
     conn.executescript(DDL)
     conn.execute(
         "INSERT OR REPLACE INTO meta(key, value) VALUES('schema_version', ?)",
@@ -225,22 +289,40 @@ def sync_links(ctx, links: list[dict], fks: list[dict], includes: list[dict]) ->
         with conn:
             for table in ("tables", "table_ops", "fk_inferred", "includes"):
                 conn.execute(f"DELETE FROM {table}")
-            names = sorted({str(link.get("table")) for link in links if link.get("table")})
-            names += sorted(
-                {str(fk.get("ref_table")) for fk in fks if fk.get("ref_table")}
-            )
-            for name in sorted(set(names)):
-                conn.execute("INSERT OR IGNORE INTO tables(name) VALUES(?)", (name,))
+            identities: set[tuple[str, str]] = set()
+            for link in links:
+                name = str(link.get("table") or "")
+                if name:
+                    identities.add((str(link.get("database") or ""), name))
+            for fk in fks:
+                to_name = str(fk.get("ref_table") or "")
+                if to_name:
+                    identities.add(
+                        (
+                            str(fk.get("ref_database") or fk.get("database") or ""),
+                            to_name,
+                        )
+                    )
+                from_name = str(fk.get("table") or "")
+                if from_name:
+                    identities.add((str(fk.get("database") or ""), from_name))
+            for database, name in sorted(identities):
+                conn.execute(
+                    "INSERT OR IGNORE INTO tables(database, name) VALUES(?,?)",
+                    (database, name),
+                )
             for link in links:
                 table = str(link.get("table") or "")
                 if not table:
                     continue
                 operation = str(link.get("operation") or "read")
                 conn.execute(
-                    "INSERT INTO table_ops(table_name, file_path, line, op, access, sql, symbol, confidence) "
-                    "VALUES(?,?,?,?,?,?,?,?)",
+                    "INSERT INTO table_ops(table_name, database, schema, file_path, line, op, access, sql, symbol, confidence) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)",
                     (
                         table,
+                        str(link.get("database") or ""),
+                        link.get("schema") or link.get("schema_ref"),
                         _norm(link.get("file") or ""),
                         int(link.get("line") or 0),
                         operation,
@@ -252,11 +334,13 @@ def sync_links(ctx, links: list[dict], fks: list[dict], includes: list[dict]) ->
                 )
             for fk in fks:
                 conn.execute(
-                    "INSERT INTO fk_inferred(from_table, to_table, columns_json, ref_columns_json, evidence, confidence) "
-                    "VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO fk_inferred(from_table, to_table, from_database, to_database, columns_json, ref_columns_json, evidence, confidence) "
+                    "VALUES(?,?,?,?,?,?,?,?)",
                     (
                         str(fk.get("table") or ""),
                         str(fk.get("ref_table") or ""),
+                        str(fk.get("database") or ""),
+                        str(fk.get("ref_database") or fk.get("database") or ""),
                         json.dumps(fk.get("columns") or [], ensure_ascii=False),
                         json.dumps(fk.get("ref_columns") or [], ensure_ascii=False),
                         ", ".join(str(item) for item in (fk.get("evidence") or [])),
@@ -275,7 +359,12 @@ def sync_links(ctx, links: list[dict], fks: list[dict], includes: list[dict]) ->
                 )
     finally:
         conn.close()
-    return {"tables": len(set(names)), "ops": len(links), "fks": len(fks), "includes": len(includes)}
+    return {
+        "tables": len(identities),
+        "ops": len(links),
+        "fks": len(fks),
+        "includes": len(includes),
+    }
 
 
 def stats(ctx) -> dict:
@@ -292,13 +381,24 @@ def stats(ctx) -> dict:
         conn.close()
 
 
-def impact_by_table(ctx, table: str) -> list[dict]:
+def impact_by_table(ctx, table: str, database: str | None = None) -> list[dict]:
+    if database is None and "." in str(table or ""):
+        hint_db, base_table = split_table_ref(table)
+        if hint_db:
+            database, table = hint_db, base_table
     conn = connect(ctx)
     try:
-        rows = conn.execute(
-            "SELECT * FROM table_ops WHERE table_name=? ORDER BY access DESC, file_path, line",
-            (table,),
-        ).fetchall()
+        if database:
+            rows = conn.execute(
+                "SELECT * FROM table_ops WHERE table_name=? AND LOWER(database)=LOWER(?) "
+                "ORDER BY access DESC, file_path, line",
+                (table, database),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM table_ops WHERE table_name=? ORDER BY access DESC, file_path, line",
+                (table,),
+            ).fetchall()
         return [dict(row) for row in rows]
     finally:
         conn.close()
@@ -413,8 +513,17 @@ def tables_for_files(ctx, files: list[str]) -> dict[str, dict]:
         result: dict[str, dict] = {}
         for row in rows:
             name = row["table_name"]
+            database = row["database"] or ""
+            key = qualified_name(database, name) if database else name
             item = result.setdefault(
-                name, {"name": name, "writes": 0, "reads": 0, "files": set()}
+                key,
+                {
+                    "name": name,
+                    "database": database,
+                    "writes": 0,
+                    "reads": 0,
+                    "files": set(),
+                },
             )
             if row["access"] == "write":
                 item["writes"] += 1

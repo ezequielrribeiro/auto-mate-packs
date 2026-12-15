@@ -137,35 +137,43 @@ def ask(
 
 
 def db_context(engine, max_chars: int = 8000) -> str:
-    """Resumo compacto do schema-catalog.json para o contexto do prompt."""
-    import json
-    import os
-
+    """Resumo compacto dos catálogos de schema para o contexto do prompt."""
+    from automate_pack_mapper import db_store
+    from automate_pack_mapper.core.databases import qualified_name
     from automate_pack_mapper.core.formatter import cut_head
 
-    path = os.path.join(engine.workspace, "knowledge", "db", "schema-catalog.json")
-    if not os.path.isfile(path):
+    catalogs = db_store.load_catalogs(engine)
+    if not catalogs:
         return "(schema-catalog.json não encontrado; rode db:snapshot)"
 
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            catalog = json.load(fh)
-    except (OSError, ValueError) as exc:  # noqa: BLE001
-        return f"(falha ao ler o catálogo: {exc})"
-
+    multi = len(catalogs) > 1 or db_store.is_multi(
+        getattr(engine, "config", None)
+    )
     blocks = []
-    for table in catalog.get("tables") or []:
-        name = table.get("name", "?")
-        columns = table.get("columns") or []
-        cols = ", ".join(
-            f"{column.get('name', '?')} {column.get('type', '?')}".rstrip()
-            for column in columns
-        )
-        block = [f"### {name}", ""]
-        if table.get("comment"):
-            block.extend([f"_{table['comment']}_", ""])
-        block.append(cols)
-        blocks.append("\n".join(block))
+    for key, catalog in catalogs.items():
+        if multi:
+            meta = ", ".join(
+                part
+                for part in (
+                    catalog.get("database"),
+                    catalog.get("dialect"),
+                )
+                if part
+            )
+            blocks.append(f"## Banco: {key}" + (f" ({meta})" if meta else ""))
+        for table in catalog.get("tables") or []:
+            raw_name = table.get("name", "?")
+            name = qualified_name(key, raw_name) if multi else raw_name
+            columns = table.get("columns") or []
+            cols = ", ".join(
+                f"{column.get('name', '?')} {column.get('type', '?')}".rstrip()
+                for column in columns
+            )
+            block = [f"### {name}", ""]
+            if table.get("comment"):
+                block.extend([f"_{table['comment']}_", ""])
+            block.append(cols)
+            blocks.append("\n".join(block))
 
     if not blocks:
         return "(nenhuma tabela no schema-catalog.json)"

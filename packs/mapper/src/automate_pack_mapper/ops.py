@@ -184,6 +184,24 @@ def _add_profile_info(info: dict, config: dict) -> None:
     info["sql_extensions"] = ", ".join(sorted(profile.sql_extensions)) or "(nenhuma)"
 
     try:
+        from .core.databases import database_dialect, normalize_databases
+
+        summaries = []
+        for entry in normalize_databases(config):
+            parts = [entry["key"]]
+            if entry.get("db_name") and entry["db_name"] != entry["key"]:
+                parts.append(f"db={entry['db_name']}")
+            parts.append(database_dialect(config, entry, profile))
+            if entry.get("is_default"):
+                parts.append("default")
+            summaries.append(" ".join(parts[:1]) + (
+                f" ({', '.join(parts[1:])})" if len(parts) > 1 else ""
+            ))
+        info["databases"] = "; ".join(summaries)
+    except Exception:  # noqa: BLE001 - informativo
+        pass
+
+    try:
         from automate_pack_mapper.core.config import get_workspace
 
         workspace = get_workspace(config)
@@ -400,6 +418,8 @@ def _install_overrides(
     db_container: str | None = None,
     app_container: str | None = None,
     schema_dump: str | None = None,
+    database: str | None = None,
+    db_dialect: str | None = None,
 ) -> dict:
     """Flags do ``install`` -> seção ``mapper`` (só o que foi informado)."""
     legacy: dict = {}
@@ -409,14 +429,23 @@ def _install_overrides(
         legacy["stack"] = str(stack)
     if encoding:
         legacy["encoding"] = str(encoding)
-    if db_name:
-        legacy["db_name"] = str(db_name)
-    if db_container:
-        legacy["db_container"] = str(db_container)
     if app_container:
         legacy["app_container"] = str(app_container)
+
+    db_values: dict = {}
+    if db_name:
+        db_values["db_name"] = str(db_name)
+    if db_container:
+        db_values["db_container"] = str(db_container)
     if schema_dump:
-        legacy["schema_dump"] = _absolute(schema_dump)
+        db_values["schema_dump"] = _absolute(schema_dump)
+    if db_dialect:
+        db_values["db_dialect"] = str(db_dialect)
+
+    if database:
+        legacy["databases"] = {str(database): db_values}
+    else:
+        legacy.update(db_values)
 
     values: dict = {}
     if legacy:
@@ -441,6 +470,8 @@ def install(
     db_container: str | None = None,
     app_container: str | None = None,
     schema_dump: str | None = None,
+    database: str | None = None,
+    db_dialect: str | None = None,
 ) -> TaskResult:
     script = PLUGIN_ROOT / "install.ps1"
     if not script.is_file():
@@ -492,6 +523,8 @@ def install(
             db_container=db_container,
             app_container=app_container,
             schema_dump=schema_dump,
+            database=database,
+            db_dialect=db_dialect,
         )
         target, note = _write_config(
             config_path_arg,

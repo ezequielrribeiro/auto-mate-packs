@@ -35,7 +35,7 @@ O instalador baixa o `release.json` deste repositório e instala os `.matepack`
 com `auto-mate /pack install`. Para instalar manualmente:
 
 ```text
-auto-mate /pack install --ref mapper-0.2.0.matepack
+auto-mate /pack install --ref mapper-0.3.0.matepack
 auto-mate /pack list
 auto-mate /pack doctor
 ```

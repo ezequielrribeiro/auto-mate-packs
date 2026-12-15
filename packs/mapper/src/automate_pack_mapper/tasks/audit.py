@@ -21,6 +21,7 @@ def handle_removal(ctx, params):
         kind=str(params.get("kind") or "removal"),
         matchers=matchers,
         write=params.get("write"),
+        database=params.get("database"),
     )
     text = (
         json.dumps(ledger, ensure_ascii=False, indent=2)
@@ -61,7 +62,7 @@ register(
         intent="write",
         description="Cria um ledger de completude para remoção/migração",
         required=["target"],
-        optional=["kind", "matcher", "write", "json"],
+        optional=["kind", "matcher", "write", "json", "database"],
         handler=handle_removal,
     )
 )

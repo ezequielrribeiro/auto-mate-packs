@@ -14,6 +14,7 @@ import re
 
 from .. import graphdb, metrics
 from automate_pack_mapper.core.catalog import register
+from automate_pack_mapper.core.databases import qualified_name
 from automate_pack_mapper.core.task_types import TaskResult, TaskSpec
 from automate_pack_mapper.core.util import as_bool, as_int, legacy_repo, workspace
 
@@ -151,19 +152,23 @@ def _collect(ctx, tokens: list[str], path_filter: str) -> tuple[list[dict], bool
                     reason,
                 )
 
-        table_names: set[str] = set()
-        for row in conn.execute("SELECT name FROM tables"):
-            table_names.add(str(row["name"]))
-        for row in conn.execute("SELECT DISTINCT table_name FROM table_ops"):
-            table_names.add(str(row["table_name"]))
-        for name in sorted(table_names):
+        table_refs: set[tuple[str, str]] = set()
+        for row in conn.execute("SELECT database, name FROM tables"):
+            table_refs.add((str(row["database"] or ""), str(row["name"])))
+        for row in conn.execute("SELECT DISTINCT database, table_name FROM table_ops"):
+            table_refs.add((str(row["database"] or ""), str(row["table_name"])))
+        for database, name in sorted(table_refs):
             score, reason = _score_name(name, tokens)
             if not score:
                 continue
+            value = qualified_name(database, name) if database else name
+            anchor = {"type": "table", "value": value}
+            if database:
+                anchor["database"] = database
             _add(
                 candidates,
-                _candidate_key("table", name),
-                {"type": "table", "value": name},
+                _candidate_key("table", value),
+                anchor,
                 score,
                 reason,
             )

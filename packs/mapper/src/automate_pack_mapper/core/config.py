@@ -193,6 +193,13 @@ _PATH_KEYS = {
 }
 
 
+def _is_path_key(path: str) -> bool:
+    """Chaves de caminho, incluindo ``legacy.databases.<nome>.schema_dump``."""
+    return path in _PATH_KEYS or (
+        path.startswith("legacy.databases.") and path.endswith(".schema_dump")
+    )
+
+
 def _check_key(key: str) -> str:
     """Valida um caminho pontuado (``legacy.repo_path``)."""
     key = str(key or "").strip()
@@ -228,7 +235,7 @@ def parse_assignment(text: str) -> tuple[str, object]:
         raise ConfigError(f"use chave=valor em --set (recebido {text!r})")
     key = _check_key(key)
     value = raw.strip()
-    if key in _PATH_KEYS and value:
+    if _is_path_key(key) and value:
         value = os.path.abspath(os.path.expanduser(value))
     try:
         return key, json.loads(value)
@@ -241,7 +248,7 @@ def _normalize_paths(values: dict, prefix: str = "") -> dict:
     result = {}
     for key, value in values.items():
         path = f"{prefix}.{key}" if prefix else str(key)
-        if path in _PATH_KEYS and isinstance(value, str) and value:
+        if _is_path_key(path) and isinstance(value, str) and value:
             result[key] = os.path.abspath(os.path.expanduser(value))
         elif isinstance(value, dict):
             result[key] = _normalize_paths(value, path)

@@ -8,6 +8,11 @@ from datetime import datetime
 
 from . import graphdb, manifest, notes as notes_mod
 from automate_pack_mapper.core import redact
+from automate_pack_mapper.core.databases import (
+    qualified_name,
+    resolve_database,
+    split_table_ref,
+)
 from automate_pack_mapper.core.util import as_bool, as_int, legacy_repo
 
 
@@ -56,10 +61,47 @@ def _anchor(conn, ctx, params):
         rows = _rows(conn, "SELECT * FROM files WHERE path=? OR path LIKE ?", (value, value + "/%"))
         return {"type": "path", "value": value, "resolved": [row["path"] for row in rows]}, rows
     if params.get("table"):
-        value = str(params["table"])
-        exists = _rows(conn, "SELECT name FROM tables WHERE name=?", (value,))
+        raw_value = str(params["table"])
+        hint_db, value = split_table_ref(raw_value)
+        database_raw = params.get("database") or hint_db
+        database = None
+        if database_raw:
+            try:
+                database = resolve_database(
+                    getattr(ctx, "config", None), database_raw
+                )["key"]
+            except ValueError:
+                database = str(database_raw)
+        if database:
+            exists = _rows(
+                conn,
+                "SELECT name FROM tables WHERE name=? AND LOWER(database)=LOWER(?)",
+                (value, database),
+            )
+            ops = _rows(
+                conn,
+                "SELECT * FROM table_ops WHERE table_name=? "
+                "AND LOWER(database)=LOWER(?)",
+                (value, database),
+            )
+            anchor = {
+                "type": "table",
+                "value": value,
+                "database": database,
+                "resolved": [qualified_name(database, value)] if exists else [],
+            }
+            return anchor, ops
+        exists = _rows(conn, "SELECT database, name FROM tables WHERE name=?", (value,))
         ops = _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (value,))
-        return {"type": "table", "value": value, "resolved": [value] if exists else []}, ops
+        resolved = [
+            qualified_name(row["database"], value) if row.get("database") else value
+            for row in exists
+        ]
+        databases = sorted({row["database"] for row in exists if row.get("database")})
+        anchor = {"type": "table", "value": value, "resolved": resolved}
+        if databases:
+            anchor["databases"] = databases
+        return anchor, ops
     if params.get("symbol"):
         value = str(params["symbol"])
         rows = _rows(conn, "SELECT * FROM symbols WHERE name LIKE ?", (f"%{value}%",))
@@ -203,7 +245,13 @@ def _read_first(conn, anchor, rows, max_paths):
             for inc in _rows(conn, "SELECT * FROM includes WHERE target_path LIKE ?", (f"%{base}%",)):
                 add(inc["file_path"], f"inclui {base}", 40)
             for op in _rows(conn, "SELECT * FROM table_ops WHERE file_path=?", (row["path"],)):
-                add(row["path"], f"opera em {op['table_name']}", 60, op["line"], op["line"])
+                add(
+                    row["path"],
+                    f"opera em {_table_label(op)}",
+                    60,
+                    op["line"],
+                    op["line"],
+                )
         surfaces = {row.get("surface") for row in rows if row.get("surface")}
         for surface in surfaces:
             for item in _rows(conn, "SELECT * FROM files WHERE surface=?", (surface,))[:5]:
@@ -212,18 +260,46 @@ def _read_first(conn, anchor, rows, max_paths):
         writes = [op for op in rows if op.get("access") == "write"]
         reads = [op for op in rows if op.get("access") != "write"]
         for op in writes:
-            add(op["file_path"], f"escreve em {op['table_name']}", 90, op["line"], op["line"], merge=True)
+            add(
+                op["file_path"],
+                f"escreve em {_table_label(op)}",
+                90,
+                op["line"],
+                op["line"],
+                merge=True,
+            )
         for op in reads:
-            add(op["file_path"], f"lê {op['table_name']}", 70, op["line"], op["line"], merge=True)
-        for fk in _rows(conn, "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?", (anchor["value"], anchor["value"])):
-            other = fk["to_table"] if fk["from_table"] == anchor["value"] else fk["from_table"]
-            for op in _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (other,))[:3]:
-                add(op["file_path"], f"tabela relacionada {other}", 40, op["line"], op["line"])
+            add(
+                op["file_path"],
+                f"lê {_table_label(op)}",
+                70,
+                op["line"],
+                op["line"],
+                merge=True,
+            )
+        for fk in _fks_for_anchor(conn, anchor):
+            other, other_db = _fk_other(fk, anchor)
+            ops = _table_ops_for(conn, other, other_db)
+            for op in ops[:3]:
+                label = qualified_name(other_db, other) if other_db else other
+                add(
+                    op["file_path"],
+                    f"tabela relacionada {label}",
+                    40,
+                    op["line"],
+                    op["line"],
+                )
     elif kind == "symbol":
         for row in rows:
             add(row["file_path"], f"define {row['name']}", 95, row["line_start"], row["line_start"])
             for op in _rows(conn, "SELECT * FROM table_ops WHERE symbol=?", (row["name"],)):
-                add(op["file_path"], f"{row['name']} opera em {op['table_name']}", 80, op["line"], op["line"])
+                add(
+                    op["file_path"],
+                    f"{row['name']} opera em {_table_label(op)}",
+                    80,
+                    op["line"],
+                    op["line"],
+                )
     elif kind == "dir":
         for row in rows:
             add(row["path"], "arquivo do diretório", 50, 1, max(int(row.get("loc") or 1), 1))
@@ -239,34 +315,155 @@ def _read_first(conn, anchor, rows, max_paths):
     return ordered[:max_paths], omitted
 
 
+def _table_label(item: dict) -> str:
+    database = item.get("database") or ""
+    table = item.get("table_name") or item.get("name") or ""
+    return qualified_name(database, table) if database else table
+
+
+def _table_ops_for(conn, table: str, database: str | None = None) -> list[dict]:
+    if database:
+        return _rows(
+            conn,
+            "SELECT * FROM table_ops WHERE table_name=? AND LOWER(database)=LOWER(?)",
+            (table, database),
+        )
+    return _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (table,))
+
+
+def _fks_for_anchor(conn, anchor: dict) -> list[dict]:
+    value = anchor["value"]
+    database = anchor.get("database")
+    if database:
+        return _rows(
+            conn,
+            "SELECT * FROM fk_inferred WHERE "
+            "(from_table=? AND LOWER(from_database)=LOWER(?)) OR "
+            "(to_table=? AND LOWER(to_database)=LOWER(?))",
+            (value, database, value, database),
+        )
+    return _rows(
+        conn,
+        "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?",
+        (value, value),
+    )
+
+
+def _fks_for_table(
+    conn, table: str, database: str | None = None
+) -> list[dict]:
+    if database:
+        return _rows(
+            conn,
+            "SELECT * FROM fk_inferred WHERE "
+            "(from_table=? AND LOWER(from_database)=LOWER(?)) OR "
+            "(to_table=? AND LOWER(to_database)=LOWER(?))",
+            (table, database, table, database),
+        )
+    return _rows(
+        conn,
+        "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?",
+        (table, table),
+    )
+
+
+def _fk_other(fk: dict, anchor: dict) -> tuple[str, str]:
+    value = anchor["value"]
+    database = anchor.get("database")
+    from_match = fk.get("from_table") == value and (
+        not database
+        or str(fk.get("from_database") or "").lower() == str(database).lower()
+    )
+    if from_match:
+        return (
+            str(fk.get("to_table") or ""),
+            str(fk.get("to_database") or ""),
+        )
+    return (
+        str(fk.get("from_table") or ""),
+        str(fk.get("from_database") or ""),
+    )
+
+
 def _impact(conn, anchor, max_tables):
     tables = []
     if anchor["type"] == "table":
-        rows = _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (anchor["value"],))
-        fks = _rows(conn, "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?", (anchor["value"], anchor["value"]))
-        tables = [{
-            "name": anchor["value"],
-            "writes": sum(1 for row in rows if row.get("access") == "write"),
-            "reads": sum(1 for row in rows if row.get("access") != "write"),
-            "fks": len(fks),
-        }]
+        database = anchor.get("database")
+        rows = _table_ops_for(conn, anchor["value"], database)
+        groups: dict[str, list[dict]] = {}
+        for row in rows:
+            groups.setdefault(str(row.get("database") or ""), []).append(row)
+        if not groups:
+            groups[str(database or "")] = []
+        for db_key, group in sorted(groups.items()):
+            fks = _fks_for_table(conn, anchor["value"], db_key or None)
+            label = qualified_name(db_key, anchor["value"]) if db_key else anchor["value"]
+            tables.append(
+                {
+                    "name": label,
+                    "database": db_key,
+                    "writes": sum(
+                        1 for row in group if row.get("access") == "write"
+                    ),
+                    "reads": sum(
+                        1 for row in group if row.get("access") != "write"
+                    ),
+                    "fks": len(fks),
+                }
+            )
     elif anchor["type"] == "path":
-        names = {row["table_name"] for row in _rows(conn, "SELECT * FROM table_ops WHERE file_path IN (%s)" % ",".join("?" * max(len(anchor["resolved"]), 1)), tuple(anchor["resolved"] or [""]))}
-        for name in sorted(names)[:max_tables]:
-            rows = _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (name,))
-            tables.append({
-                "name": name,
-                "writes": sum(1 for row in rows if row.get("access") == "write"),
-                "reads": sum(1 for row in rows if row.get("access") != "write"),
-                "fks": len(_rows(conn, "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?", (name, name))),
-            })
+        path_rows = _rows(
+            conn,
+            "SELECT * FROM table_ops WHERE file_path IN (%s)"
+            % ",".join("?" * max(len(anchor["resolved"]), 1)),
+            tuple(anchor["resolved"] or [""]),
+        )
+        groups = {}
+        for row in path_rows:
+            groups.setdefault(
+                (str(row.get("database") or ""), row["table_name"]), []
+            )
+        for database, name in sorted(groups)[:max_tables]:
+            rows = _table_ops_for(conn, name, database or None)
+            label = qualified_name(database, name) if database else name
+            tables.append(
+                {
+                    "name": label,
+                    "database": database,
+                    "writes": sum(
+                        1 for row in rows if row.get("access") == "write"
+                    ),
+                    "reads": sum(
+                        1 for row in rows if row.get("access") != "write"
+                    ),
+                    "fks": len(_fks_for_table(conn, name, database or None)),
+                }
+            )
     elif anchor["type"] == "symbol":
-        names = set()
-        for row in _rows(conn, "SELECT DISTINCT table_name FROM table_ops WHERE symbol LIKE ?", (f"%{anchor['value']}%",)):
-            names.add(row["table_name"])
-        for name in sorted(names)[:max_tables]:
-            rows = _rows(conn, "SELECT * FROM table_ops WHERE table_name=?", (name,))
-            tables.append({"name": name, "writes": sum(1 for row in rows if row.get("access") == "write"), "reads": sum(1 for row in rows if row.get("access") != "write"), "fks": 0})
+        groups = {}
+        for row in _rows(
+            conn,
+            "SELECT DISTINCT database, table_name FROM table_ops WHERE symbol LIKE ?",
+            (f"%{anchor['value']}%",),
+        ):
+            key = (str(row.get("database") or ""), row["table_name"])
+            groups[key] = None
+        for database, name in sorted(groups)[:max_tables]:
+            rows = _table_ops_for(conn, name, database or None)
+            label = qualified_name(database, name) if database else name
+            tables.append(
+                {
+                    "name": label,
+                    "database": database,
+                    "writes": sum(
+                        1 for row in rows if row.get("access") == "write"
+                    ),
+                    "reads": sum(
+                        1 for row in rows if row.get("access") != "write"
+                    ),
+                    "fks": 0,
+                }
+            )
     return tables
 
 
@@ -477,7 +674,14 @@ def detect_anchor(ctx, question: str) -> dict | None:
     conn = graphdb.connect(ctx)
     try:
         for token in sorted(set(tokens), key=len, reverse=True):
-            if conn.execute("SELECT 1 FROM tables WHERE name=?", (token,)).fetchone():
+            table_row = conn.execute(
+                "SELECT database, name FROM tables WHERE name=? ORDER BY database",
+                (token,),
+            ).fetchone()
+            if table_row is not None:
+                database = table_row["database"] or ""
+                if database:
+                    return {"table": qualified_name(database, token)}
                 return {"table": token}
             if conn.execute("SELECT 1 FROM symbols WHERE name LIKE ?", (f"%{token}%",)).fetchone():
                 return {"symbol": token}

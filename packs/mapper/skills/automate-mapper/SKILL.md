@@ -41,7 +41,11 @@ outro projeto.
 - Localizar: `map_search` (`pattern`, `path`, `glob`, `max_results`).
 - Quem chama/define: `map_symbol` (`kind=both`).
 - Banco: `/mapper run db:schema --table <t>`; consultas de leitura com
-  `/mapper run db:query --sql "SELECT ..."`.
+  `/mapper run db:query --sql "SELECT ..."`. Em projetos com vários bancos
+  (`legacy.databases`), passe `--database <nome>` ou use `banco.tabela`
+  (`db:schema`, `db:query`, `db:links`, `db:snapshot`, `code:brief`,
+  `audit:removal`); tabela ambígua sem qualificação retorna erro. `ask` com
+  contexto `db` lista os bancos configurados.
 - Mapa: `map_index` (`level=map|dir|part`).
 
 ## Frescor
@@ -71,6 +75,9 @@ outro projeto.
 - `code:symbol`: `name` (obrigatório), `kind` (`def|ref|both`), `max_results`.
 - `code:skeleton`: `level` (`index|map|dir|part`), `path`, `part`, `full`,
   `split_map`, `map_part_chars`.
+- `db:snapshot`/`db:schema`/`db:query`/`db:links`: `database` (chave lógica ou
+  `db_name`); `db:schema --table banco.tabela` também resolve.
+- `code:brief`: `database` junto de `table` quando houver tabelas homônimas.
 - `knowledge:verify`: `json`, `deep`, `fail_on_dirty`.
 
 ## Saída

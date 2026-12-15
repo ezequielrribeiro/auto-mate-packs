@@ -67,6 +67,7 @@ register(
         optional=[
             "path",
             "table",
+            "database",
             "symbol",
             "dir",
             "changed",

@@ -136,6 +136,7 @@ def _collect(ctx, files: dict[str, list[tuple[int, int]]], depth: int, max_symbo
         (
             {
                 "name": name,
+                "database": item.get("database") or "",
                 "writes": item["writes"],
                 "reads": item["reads"],
                 "files": item["files"],

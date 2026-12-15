@@ -18,7 +18,7 @@ O workspace padrão é `<state_dir>/workspace/mapper` (`%LOCALAPPDATA%\automate`
 <workspace>/
   knowledge/skeleton/     # project.json, SKELETON.md, MAP.md, dirs/
   knowledge/graph.sqlite  # grafo de chamadas
-  knowledge/db/           # snapshot e catálogo do schema
+  knowledge/db/           # snapshot/catálogo do schema (ou índice + <banco>/ no multi)
   notes/                  # notas do code:notes
   runs/<id>/              # envelopes e logs de cada execução
 ```
@@ -31,7 +31,8 @@ O workspace padrão é `<state_dir>/workspace/mapper` (`%LOCALAPPDATA%\automate`
 /mapper install [--force] [--skip-docker] [--check-only] [--python <caminho>]
                 [--config <caminho>] [--project <nome>] [--workspace <dir>]
                 [--repo <dir>] [--stack <perfil>] [--encoding <codec>]
-                [--db-name <db>] [--db-container <nome>] [--app-container <nome>]
+                [--database <nome>] [--db-name <db>] [--db-container <nome>]
+                [--db-dialect <dialeto>] [--app-container <nome>]
                 [--schema-dump <arquivo>]
 /mapper prepare [--full] [--config <caminho>] [--project <nome>]
 /mapper config [--config <caminho>] [--project <nome>]
@@ -58,10 +59,12 @@ aparecem em `/mapper tasks` e rodam por `/mapper run <tarefa>`.
 | `--repo <dir>` | `mapper.legacy.repo_path` |
 | `--stack <perfil>` | `mapper.legacy.stack` |
 | `--encoding <codec>` | `mapper.legacy.encoding` |
-| `--db-name <db>` | `mapper.legacy.db_name` |
-| `--db-container <nome>` | `mapper.legacy.db_container` |
+| `--database <nome>` | grava as flags `db-*` em `mapper.legacy.databases.<nome>` |
+| `--db-name <db>` | `mapper.legacy.db_name` (ou `databases.<nome>.db_name`) |
+| `--db-container <nome>` | `mapper.legacy.db_container` (ou `databases.<nome>.db_container`) |
+| `--db-dialect <dialeto>` | `mapper.legacy.db_dialect` (ou `databases.<nome>.db_dialect`) |
 | `--app-container <nome>` | `mapper.legacy.app_container` |
-| `--schema-dump <arquivo>` | `mapper.legacy.schema_dump` |
+| `--schema-dump <arquivo>` | `mapper.legacy.schema_dump` (ou `databases.<nome>.schema_dump`) |
 
 Caminhos são normalizados para absolutos. Com `--project NOME`, tudo vai para
 `mapper.projects.<nome>`; sem ele, para a base da seção. `--check-only` valida as
@@ -91,6 +94,52 @@ Perfis de `--stack`/`legacy.stack`: `php-mysql` (padrão), `python`,
 `java-oracle`, `dotnet-sqlserver`, `ruby-postgres`, `node-postgres` e `custom`
 (overrides de `extensions`/`sql_extensions`/`languages`/`db_dialect`).
 
+### Vários bancos/schemas
+
+O formato de banco único continua igual. Para mapear mais de um banco, declare
+`legacy.databases`; o bloco `legacy` serve de padrão herdado
+(`db_container`, `db_user_env`, `db_password_env`, `db_dialect`, `stack`). O
+`legacy.db_name`/`schema_dump` continuam sendo o banco principal (ele vira uma
+entrada implícita se não estiver repetido em `databases`):
+
+```jsonc
+"legacy": {
+  "stack": "php-mysql",
+  "db_container": "mysql_box",
+  "db_name": "rotacar",
+  "schema_dump": "C:/dumps/rotacar.sql",
+  "default_database": "rotacar",
+  "databases": {
+    "financeiro": {
+      "db_name": "financeiro",
+      "schema_dump": "C:/dumps/financeiro.sql"
+      // db_container herdado; use db_dialect/schema_dump próprios se precisar
+    }
+  }
+}
+```
+
+Cada banco pode ter `db_name`, `db_container`, `schema_dump`, `db_dialect`,
+`schema` e variáveis de credencial próprias. `legacy.default_database` escolhe o
+padrão; sem ele vence a entrada que casa com `legacy.db_name` e depois a
+primeira. As tarefas de banco aceitam `--database <nome>` (chave lógica,
+`db_name` ou schema) e nomes qualificados `banco.tabela`:
+
+```text
+/mapper run db:snapshot --database financeiro
+/mapper run db:schema --table financeiro.tb_titulos
+/mapper run db:query --sql "SELECT * FROM tb_titulos LIMIT 5" --database financeiro
+/mapper run db:links --database financeiro
+```
+
+No modo multi os catálogos ficam em `knowledge/db/<slug>/schema-catalog.json`
+(mais `tables/*.md`) e `knowledge/db/schema-catalog.json` vira um índice; no
+banco único o layout antigo é preservado. SQL sem qualificador é atribuído ao
+banco padrão; `schema_ref` dinâmico (ex.: `{$this->db}.tabela`) continua sendo
+preservado sem chute. O `graph.sqlite` e as visões (`code:brief`, `code:recall`,
+`audit:*`, `graph:viz`) identificam a tabela por `(banco, tabela)` e aceitam
+`--database`/`banco.tabela`.
+
 ### config --set / --get
 
 `--set` aceita **uma** atribuição por chamada (`chave=valor`) ou um objeto JSON
@@ -101,7 +150,9 @@ com a forma da seção; o caminho da chave é sempre relativo à seção `mapper
 /mapper config --set legacy.stack=dotnet-sqlserver --json
 /mapper config --set '{"legacy":{"encoding":"cp1252"},"workspace":"C:/mapas"}'
 /mapper config --set projects.demo.legacy.stack=python
-/mapper config --get legacy.stack --project demo --json
+/mapper config --set legacy.databases.financeiro.db_name=financeiro
+/mapper config --set legacy.databases.financeiro.schema_dump=C:/dumps/financeiro.sql
+/mapper config --get legacy.databases.financeiro.schema_dump --json
 ```
 
 O valor passa por JSON quando possível (`true`, `3`, `[".go"]` viram tipos;
@@ -117,6 +168,7 @@ linhas `config:`/`set:`/`key:`.
 
 ```text
 /mapper code:brief --table tb_veiculos
+/mapper code:brief --table financeiro.tb_titulos
 /mapper code:search --pattern "function salvar_veiculo"
 /mapper code:read --file app/models/veiculo.php
 /mapper knowledge:verify --json

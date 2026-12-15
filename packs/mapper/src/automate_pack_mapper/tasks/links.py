@@ -26,7 +26,14 @@ except ImportError:  # pragma: no cover - exercitado em ambiente sem sqlglot
     sqlglot = None
     exp = None
 
+from automate_pack_mapper import db_store
 from automate_pack_mapper.core.catalog import register
+from automate_pack_mapper.core.databases import (
+    database_for_schema,
+    qualified_name,
+    resolve_database,
+    split_table_ref,
+)
 from ..filters import config_excludes, iter_files
 from ..profiles import resolve_profile
 from automate_pack_mapper.core.progress import for_context, format_duration
@@ -150,23 +157,40 @@ def _line_of(text: str, index: int) -> int:
     return text.count("\n", 0, index) + 1
 
 
-def _load_pk_map(ctx) -> dict[str, set[str]]:
-    path = os.path.join(workspace(ctx), "knowledge", "db", "schema-catalog.json")
-    if not os.path.isfile(path):
-        return {}
+def _load_pk_map(ctx) -> dict[str, dict[str, set[str]]]:
+    """PKs por banco (chave lógica) e tabela (minúsculas)."""
+    catalogs = db_store.load_catalogs(ctx)
+    pk_by_db: dict[str, dict[str, set[str]]] = {}
+    for key, catalog in catalogs.items():
+        pk_map: dict[str, set[str]] = {}
+        for table in catalog.get("tables") or []:
+            pks = {
+                col["name"]
+                for col in table.get("columns") or []
+                if col.get("key") == "PRI"
+            }
+            for index in table.get("indexes") or []:
+                if index.get("name") == "PRIMARY":
+                    pks.update(index.get("columns") or [])
+            pk_map[str(table["name"]).lower()] = pks
+        pk_by_db[str(key).lower()] = pk_map
+    return pk_by_db
 
-    with open(path, "r", encoding="utf-8") as fh:
-        catalog = json.load(fh)
 
-    pk_map: dict[str, set[str]] = {}
-    for table in catalog.get("tables") or []:
-        pks = {col["name"] for col in table.get("columns") or [] if col.get("key") == "PRI"}
-        for index in table.get("indexes") or []:
-            if index.get("name") == "PRIMARY":
-                pks.update(index.get("columns") or [])
-        pk_map[table["name"]] = pks
-
-    return pk_map
+def _lookup_pk(
+    pk_map: dict[str, dict[str, set[str]]], database: str, table: str
+) -> set[str]:
+    if not pk_map:
+        return set()
+    key = str(database or "").lower()
+    table_key = str(table or "").lower()
+    db_map = pk_map.get(key)
+    if db_map is not None:
+        return db_map.get(table_key, set())
+    if len(pk_map) == 1:
+        only = next(iter(pk_map.values()))
+        return only.get(table_key, set())
+    return set()
 
 
 # ---------------------------------------------------------------------------
@@ -701,57 +725,117 @@ def _suffix(name: str) -> str:
     return ""
 
 
-def _infer_fks(statements, pk_map: dict[str, set[str]]) -> list[dict]:
+def _infer_fks(
+    statements,
+    pk_map: dict[str, dict[str, set[str]]],
+    db_resolver=None,
+) -> list[dict]:
     if not statements:
         return []
+
+    db_resolver = db_resolver or (lambda _schema: "")
+
+    def table_database(table) -> str:
+        if not getattr(table, "db", ""):
+            return db_resolver(None)
+        if isinstance(table.db, str):
+            return db_resolver(table.db)
+        node = table.args.get("db")
+        name = getattr(node, "name", None) or getattr(node, "this", None)
+        return db_resolver(str(name) if name else None)
 
     suggestions = []
     for stmt in statements:
         if stmt is None:
             continue
 
-        alias_map = {table.alias_or_name: table.name for table in stmt.find_all(exp.Table)}
+        alias_map = {
+            table.alias_or_name: (table.name, table_database(table))
+            for table in stmt.find_all(exp.Table)
+        }
 
         for eq in stmt.find_all(exp.EQ):
             left, right = eq.this, eq.expression
             if not (isinstance(left, exp.Column) and isinstance(right, exp.Column)):
                 continue
 
-            left_table = alias_map.get(left.table)
-            right_table = alias_map.get(right.table)
-            if not left_table or not right_table or left_table == right_table:
+            left_ref = alias_map.get(left.table)
+            right_ref = alias_map.get(right.table)
+            if not left_ref or not right_ref:
+                continue
+            left_table, left_db = left_ref
+            right_table, right_db = right_ref
+            if left_table == right_table and left_db == right_db:
                 continue
 
-            left_pk = left.name in pk_map.get(left_table, set())
-            right_pk = right.name in pk_map.get(right_table, set())
+            left_pk = left.name in _lookup_pk(pk_map, left_db, left_table)
+            right_pk = right.name in _lookup_pk(pk_map, right_db, right_table)
 
             if left_pk and not right_pk:
-                suggestions.append(_fk(right_table, right.name, left_table, left.name))
+                suggestions.append(
+                    _fk(right_table, right.name, left_table, left.name, right_db, left_db)
+                )
             elif right_pk and not left_pk:
-                suggestions.append(_fk(left_table, left.name, right_table, right.name))
+                suggestions.append(
+                    _fk(left_table, left.name, right_table, right.name, left_db, right_db)
+                )
             elif _is_fk_like(left.name) and not _is_fk_like(right.name):
-                suggestions.append(_fk(left_table, left.name, right_table, right.name))
+                suggestions.append(
+                    _fk(left_table, left.name, right_table, right.name, left_db, right_db)
+                )
             elif _is_fk_like(right.name) and not _is_fk_like(left.name):
-                suggestions.append(_fk(right_table, right.name, left_table, left.name))
+                suggestions.append(
+                    _fk(right_table, right.name, left_table, left.name, right_db, left_db)
+                )
             elif _is_fk_like(left.name) and _is_fk_like(right.name):
                 left_suffix = _suffix(left.name)
                 right_suffix = _suffix(right.name)
                 if left_suffix and left_suffix in left_table.lower():
-                    suggestions.append(_fk(right_table, right.name, left_table, left.name))
+                    suggestions.append(
+                        _fk(
+                            right_table,
+                            right.name,
+                            left_table,
+                            left.name,
+                            right_db,
+                            left_db,
+                        )
+                    )
                 elif right_suffix and right_suffix in right_table.lower():
-                    suggestions.append(_fk(left_table, left.name, right_table, right.name))
+                    suggestions.append(
+                        _fk(
+                            left_table,
+                            left.name,
+                            right_table,
+                            right.name,
+                            left_db,
+                            right_db,
+                        )
+                    )
 
     return suggestions
 
 
-def _fk(table: str, column: str, ref_table: str, ref_column: str) -> dict:
-    return {
+def _fk(
+    table: str,
+    column: str,
+    ref_table: str,
+    ref_column: str,
+    database: str = "",
+    ref_database: str = "",
+) -> dict:
+    item = {
         "table": table,
         "columns": [column],
         "ref_table": ref_table,
         "ref_columns": [ref_column],
         "origin": "inferred",
     }
+    if database:
+        item["database"] = database
+    if ref_database:
+        item["ref_database"] = ref_database
+    return item
 
 
 # ---------------------------------------------------------------------------
@@ -821,12 +905,24 @@ def _link_bullet(link: dict) -> str:
     symbol = f" em `{link['symbol']}`" if link.get("symbol") else ""
     schema = link.get("schema") or link.get("schema_ref")
     schema_text = f" [schema: `{schema}`]" if schema else ""
+    database = link.get("database")
+    database_text = f" [banco: `{database}`]" if database else ""
     snippet = _flat(link.get("snippet"))
     suffix = f" — {snippet}" if snippet else ""
     return (
         f"- `{link['file']}:{link['line']}` — **{link['statement_kind']}** "
-        f"({link['operation']}){symbol}{schema_text}{suffix}"
+        f"({link['operation']}){symbol}{database_text}{schema_text}{suffix}"
     )
+
+
+def _table_key(item: dict, ref: bool = False) -> tuple[str, str]:
+    if ref:
+        database = item.get("ref_database") or item.get("database") or ""
+        table = item.get("ref_table") or ""
+    else:
+        database = item.get("database") or ""
+        table = item.get("table") or ""
+    return str(database), str(table)
 
 
 def _links_markdown(links: list[dict]) -> str:
@@ -835,15 +931,16 @@ def _links_markdown(links: list[dict]) -> str:
         parts.append("Nenhum vínculo encontrado.")
         return "\n".join(parts) + "\n"
 
-    by_table: dict[str, list[dict]] = {}
+    by_table: dict[tuple[str, str], list[dict]] = {}
     for link in links:
-        by_table.setdefault(link["table"], []).append(link)
+        by_table.setdefault(_table_key(link), []).append(link)
 
-    for table in sorted(by_table):
-        parts.append(f"## Tabela: {table}")
+    for database, table in sorted(by_table):
+        label = qualified_name(database, table)
+        parts.append(f"## Tabela: {label}")
         parts.append("")
         for link in sorted(
-            by_table[table],
+            by_table[(database, table)],
             key=lambda item: (item["operation"] != "write", item["file"], item["line"]),
         ):
             parts.append(_link_bullet(link))
@@ -875,12 +972,16 @@ def _table_markdown(table: str, table_links: list[dict], table_fks: list[dict]) 
     if table_fks:
         parts.append("## Relações inferidas")
         parts.append("")
-        for fk in sorted(table_fks, key=lambda item: (item["ref_table"], item["columns"])):
+        for fk in sorted(
+            table_fks, key=lambda item: (_table_key(item, True), item["columns"])
+        ):
             columns = ", ".join(fk["columns"])
             ref_columns = ", ".join(fk["ref_columns"])
-            parts.append(
-                f"- `{fk['table']}.{columns}` → `{fk['ref_table']}.{ref_columns}`"
+            table_ref = qualified_name(fk.get("database"), fk["table"])
+            ref_ref = qualified_name(
+                fk.get("ref_database") or fk.get("database"), fk["ref_table"]
             )
+            parts.append(f"- `{table_ref}.{columns}` → `{ref_ref}.{ref_columns}`")
             for evidence in fk.get("evidence") or []:
                 parts.append(f"  - evidência: `{evidence}`")
         parts.append("")
@@ -899,10 +1000,21 @@ def _fk_markdown(fks: list[dict]) -> str:
         "(não declaradas no schema)."
     )
     parts.append("")
-    for fk in sorted(fks, key=lambda item: (item["table"], item["columns"])):
+    for fk in sorted(
+        fks,
+        key=lambda item: (
+            _table_key(item),
+            _table_key(item, True),
+            item["columns"],
+        ),
+    ):
         columns = ", ".join(fk["columns"])
         ref_columns = ", ".join(fk["ref_columns"])
-        parts.append(f"- `{fk['table']}.{columns}` → `{fk['ref_table']}.{ref_columns}`")
+        table_ref = qualified_name(fk.get("database"), fk["table"])
+        ref_ref = qualified_name(
+            fk.get("ref_database") or fk.get("database"), fk["ref_table"]
+        )
+        parts.append(f"- `{table_ref}.{columns}` → `{ref_ref}.{ref_columns}`")
         for evidence in fk.get("evidence") or []:
             parts.append(f"  - evidência: `{evidence}`")
     parts.append("")
@@ -998,8 +1110,47 @@ def handle(ctx, params):
     if not os.path.isdir(root):
         return TaskResult(False, f"repositório não encontrado: {root}", exit_code=2)
 
+    config = getattr(ctx, "config", None) or {}
+    multi = db_store.is_multi(config)
+    default_entry = db_store.spec(ctx) if multi else None
+    default_key = default_entry["key"] if default_entry else ""
+
+    def db_resolver(schema):
+        if not multi:
+            return ""
+        if not schema:
+            return default_key
+        if str(schema).startswith("__php_"):
+            # schema_ref dinâmico mascarado: não atribui a banco nenhum.
+            return ""
+        entry = database_for_schema(config, schema)
+        return entry["key"] if entry else str(schema)
+
     only_file = params.get("file")
-    only_table = params.get("table")
+    raw_only_table = params.get("table")
+    hint_db, only_table = (
+        split_table_ref(raw_only_table) if raw_only_table else (None, None)
+    )
+    param_db = params.get("database")
+    if hint_db and param_db and str(hint_db).lower() != str(param_db).lower():
+        return TaskResult(
+            False,
+            f"banco divergente: tabela '{raw_only_table}' e --database {param_db}",
+            exit_code=2,
+        )
+    only_database = param_db or hint_db
+    try:
+        only_entry = resolve_database(config, only_database) if only_database else None
+    except ValueError as exc:
+        return TaskResult(False, str(exc), exit_code=2)
+    only_db_key = only_entry["key"] if only_entry and multi else ""
+
+    def link_db_matches(item: dict) -> bool:
+        if not only_db_key:
+            return True
+        value = item.get("database")
+        return bool(value) and str(value).lower() == str(only_db_key).lower()
+
     max_file_mb = as_int(params.get("max_file_mb"), 0)
     max_bytes = max_file_mb * 1024 * 1024
 
@@ -1025,7 +1176,7 @@ def handle(ctx, params):
 
     links = []
     includes = []
-    fk_suggestions: dict[tuple[str, tuple[str, ...]], dict] = {}
+    fk_suggestions: dict[tuple, dict] = {}
     bytes_read = 0
 
     for index, path in enumerate(files, 1):
@@ -1073,18 +1224,38 @@ def handle(ctx, params):
                         "confidence": confidence,
                         "snippet": sql.strip()[:200],
                     }
+                    link_db = ""
+                    if multi and not (schema and schema.startswith("$")):
+                        link_db = db_resolver(schema) if schema else default_key
                     if schema and schema.startswith("$"):
                         link["schema_ref"] = schema
                     elif schema:
                         link["schema"] = schema
+                        if link_db:
+                            link["database"] = link_db
+                    elif link_db:
+                        link["database"] = link_db
+                    if not link_db_matches(link):
+                        continue
                     links.append(link)
 
-                for suggestion in _infer_fks(statements, pk_map):
+                for suggestion in _infer_fks(statements, pk_map, db_resolver):
                     if not _valid_table(suggestion["table"]):
                         continue
                     if only_table and suggestion["table"] != only_table:
                         continue
-                    key = (suggestion["table"], tuple(suggestion["columns"]))
+                    if only_db_key:
+                        suggestion_db = suggestion.get("database") or default_key
+                        if str(suggestion_db).lower() != str(only_db_key).lower():
+                            continue
+                    key = (
+                        suggestion.get("database", ""),
+                        suggestion["table"],
+                        tuple(suggestion["columns"]),
+                        suggestion.get("ref_database", ""),
+                        suggestion["ref_table"],
+                        tuple(suggestion["ref_columns"]),
+                    )
                     entry = fk_suggestions.setdefault(
                         key,
                         {
@@ -1094,6 +1265,16 @@ def handle(ctx, params):
                             "ref_columns": suggestion["ref_columns"],
                             "origin": "inferred",
                             "evidence": [],
+                            **(
+                                {"database": suggestion["database"]}
+                                if suggestion.get("database")
+                                else {}
+                            ),
+                            **(
+                                {"ref_database": suggestion["ref_database"]}
+                                if suggestion.get("ref_database")
+                                else {}
+                            ),
                         },
                     )
                     evidence = f"{rel}:{line}"
@@ -1102,7 +1283,16 @@ def handle(ctx, params):
 
         progress.update(index, len(files), note=f"{len(links)} vínculo(s)")
 
-    fks = sorted(fk_suggestions.values(), key=lambda item: (item["table"], item["columns"]))
+    fks = sorted(
+        fk_suggestions.values(),
+        key=lambda item: (
+            item.get("database", ""),
+            item["table"],
+            item["columns"],
+            item.get("ref_database", ""),
+            item["ref_table"],
+        ),
+    )
 
     out_dir = os.path.join(workspace(ctx), "knowledge", "links")
     write_json(os.path.join(out_dir, "code-db-links.json"), links)
@@ -1132,21 +1322,32 @@ def handle(ctx, params):
         shutil.rmtree(tables_dir)
     os.makedirs(tables_dir, exist_ok=True)
 
-    # Uma única passada agrupa os vínculos por tabela (antes era O(tabelas × vínculos)).
-    links_by_table: dict[str, list[dict]] = {}
+    # Uma única passada agrupa os vínculos por (banco, tabela).
+    links_by_table: dict[tuple[str, str], list[dict]] = {}
     for link in links:
-        links_by_table.setdefault(link["table"], []).append(link)
+        links_by_table.setdefault(_table_key(link), []).append(link)
 
-    fks_by_table: dict[str, list[dict]] = {}
+    fks_by_table: dict[tuple[str, str], list[dict]] = {}
     for fk in fks:
-        fks_by_table.setdefault(fk["table"], []).append(fk)
-        if fk["ref_table"] != fk["table"]:
-            fks_by_table.setdefault(fk["ref_table"], []).append(fk)
+        own_key = _table_key(fk)
+        fks_by_table.setdefault(own_key, []).append(fk)
+        ref_key = _table_key(fk, True)
+        if ref_key != own_key:
+            fks_by_table.setdefault(ref_key, []).append(fk)
 
-    for table in sorted(links_by_table):
+    for database, table in sorted(links_by_table):
+        label = qualified_name(database, table) if database else table
+        if multi:
+            target_dir = os.path.join(tables_dir, _safe_filename(database or "_sem_banco"))
+            os.makedirs(target_dir, exist_ok=True)
+            target = os.path.join(target_dir, f"{_safe_filename(table)}.md")
+            fks_for_table = fks_by_table.get((database, table), [])
+        else:
+            target = os.path.join(tables_dir, f"{_safe_filename(table)}.md")
+            fks_for_table = fks_by_table.get((database, table), [])
         write_text(
-            os.path.join(tables_dir, f"{_safe_filename(table)}.md"),
-            _table_markdown(table, links_by_table[table], fks_by_table.get(table, [])),
+            target,
+            _table_markdown(label, links_by_table[(database, table)], fks_for_table),
         )
 
     elapsed = progress.elapsed()
@@ -1169,6 +1370,11 @@ def handle(ctx, params):
         f"({format_duration(elapsed)})"
     )
     notes = [f"stack: {profile.name} | dialeto SQL: {profile.db_dialect}"]
+    if multi:
+        used = sorted(
+            {link.get("database") for link in links if link.get("database")}
+        )
+        notes.append("bancos nos vínculos: " + ", ".join(used))
     if sqlglot is None:
         notes.append(
             "sqlglot ausente: análise heurística (instale `sqlglot` ou rode "
@@ -1199,7 +1405,7 @@ register(
         intent="read",
         description="Extrai SQL embutido em PHP/JS e vínculos com tabelas",
         required=[],
-        optional=["file", "table", "max_file_mb"],
+        optional=["file", "table", "database", "max_file_mb"],
         handler=handle,
     )
 )

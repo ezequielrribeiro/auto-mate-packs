@@ -156,18 +156,23 @@ def _collect(ctx) -> dict:
             )
         ]
         tables = []
-        for row in conn.execute("SELECT name FROM tables ORDER BY name"):
+        for row in conn.execute(
+            "SELECT database, name FROM tables ORDER BY database, name"
+        ):
+            database = row["database"] or ""
             name = row["name"]
+            label = f"{database}.{name}" if database else name
             ops = conn.execute(
                 "SELECT "
                 "SUM(CASE WHEN access='write' THEN 1 ELSE 0 END) AS writes, "
                 "SUM(CASE WHEN access<>'write' THEN 1 ELSE 0 END) AS reads "
-                "FROM table_ops WHERE table_name=?",
-                (name,),
+                "FROM table_ops WHERE table_name=? AND database=?",
+                (name, database),
             ).fetchone()
             tables.append(
                 {
-                    "name": name,
+                    "name": label,
+                    "database": database,
                     "writes": int(ops["writes"] or 0) if ops else 0,
                     "reads": int(ops["reads"] or 0) if ops else 0,
                 }

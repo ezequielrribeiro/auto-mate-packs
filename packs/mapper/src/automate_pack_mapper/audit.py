@@ -7,6 +7,7 @@ from datetime import datetime
 
 from . import graphdb, manifest
 from automate_pack_mapper.core import redact
+from automate_pack_mapper.core.databases import resolve_database, split_table_ref
 from automate_pack_mapper.core.runner import run_process
 from automate_pack_mapper.core.util import as_bool, legacy_repo, slugify, workspace
 from .tasks.jit import rg_bin
@@ -138,25 +139,74 @@ def _safe(ctx, text) -> str:
     return safe
 
 
-def _table_facts(ctx, target: str):
+def _resolve_db_key(ctx, database: str | None) -> str | None:
+    if not database:
+        return None
+    try:
+        return resolve_database(getattr(ctx, "config", None), database)["key"]
+    except ValueError:
+        return str(database)
+
+
+def _table_facts(ctx, target: str, database: str | None = None):
+    hint_db, table_name = split_table_ref(target)
+    db_key = _resolve_db_key(ctx, database or hint_db)
     conn = graphdb.connect(ctx)
     try:
-        exists = conn.execute("SELECT name FROM tables WHERE name=?", (target,)).fetchone()
-        ops = [dict(row) for row in conn.execute("SELECT * FROM table_ops WHERE table_name=?", (target,)).fetchall()]
-        fks = [dict(row) for row in conn.execute("SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?", (target, target)).fetchall()]
+        if db_key:
+            exists = conn.execute(
+                "SELECT name FROM tables WHERE name=? AND LOWER(database)=LOWER(?)",
+                (table_name, db_key),
+            ).fetchone()
+            ops = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM table_ops WHERE table_name=? "
+                    "AND LOWER(database)=LOWER(?)",
+                    (table_name, db_key),
+                ).fetchall()
+            ]
+            fks = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM fk_inferred WHERE "
+                    "(from_table=? AND LOWER(from_database)=LOWER(?)) OR "
+                    "(to_table=? AND LOWER(to_database)=LOWER(?))",
+                    (table_name, db_key, table_name, db_key),
+                ).fetchall()
+            ]
+        else:
+            exists = conn.execute(
+                "SELECT name FROM tables WHERE name=?", (table_name,)
+            ).fetchone()
+            ops = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM table_ops WHERE table_name=?", (table_name,)
+                ).fetchall()
+            ]
+            fks = [
+                dict(row)
+                for row in conn.execute(
+                    "SELECT * FROM fk_inferred WHERE from_table=? OR to_table=?",
+                    (table_name, table_name),
+                ).fetchall()
+            ]
         includes = [dict(row) for row in conn.execute("SELECT * FROM includes").fetchall()]
         return bool(exists), ops, fks, includes
     finally:
         conn.close()
 
 
-def collect(ctx, target: str, matchers: list[str]) -> tuple[list[dict], list[str]]:
+def collect(
+    ctx, target: str, matchers: list[str], database: str | None = None
+) -> tuple[list[dict], list[str]]:
     """Executa as classes e devolve ``(classes, avisos)``."""
     findings = []
     hits, error = _rg_hits(ctx, matchers)
     if error:
         findings.append(error)
-    table_exists, ops, fks, includes = _table_facts(ctx, target)
+    table_exists, ops, fks, includes = _table_facts(ctx, target, database)
     embedded = {
         (op["file_path"], int(op["line"] or 0))
         for op in ops
@@ -208,17 +258,26 @@ def collect(ctx, target: str, matchers: list[str]) -> tuple[list[dict], list[str
     return classes, findings
 
 
-def _ledger(ctx, target: str, matchers: list[str], kind: str) -> dict:
-    classes, findings = collect(ctx, target, matchers)
+def _ledger(
+    ctx,
+    target: str,
+    matchers: list[str],
+    kind: str,
+    database: str | None = None,
+) -> dict:
+    classes, findings = collect(ctx, target, matchers, database)
     state = manifest.git_state(legacy_repo(ctx))
     active = sum(len(item["active"]) for item in classes)
     unknown = sum(len(item["active"]) for item in classes if item["class"] == "unknown-hit")
     status = "needs-review" if unknown else ("found" if active else "clean")
+    target_info = {"raw": target, "matchers": matchers}
+    if database:
+        target_info["database"] = database
     return {
         "schema": "mapper.audit-ledger.v1",
         "id": f"{slugify(target)}-{kind}",
         "kind": kind,
-        "target": {"raw": target, "matchers": matchers},
+        "target": target_info,
         "created_at": datetime.now().isoformat(timespec="seconds"),
         "snapshot": {
             "commit": state.get("commit"),
@@ -231,9 +290,16 @@ def _ledger(ctx, target: str, matchers: list[str], kind: str) -> dict:
     }
 
 
-def create(ctx, target: str, kind: str = "removal", matchers=None, write=None) -> dict:
+def create(
+    ctx,
+    target: str,
+    kind: str = "removal",
+    matchers=None,
+    write=None,
+    database: str | None = None,
+) -> dict:
     matchers = [str(item).strip() for item in (matchers or []) if str(item).strip()] or [target]
-    ledger = _ledger(ctx, target, matchers, kind)
+    ledger = _ledger(ctx, target, matchers, kind, database)
     path = ledger_path(ctx, target, write)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     temp = path + ".tmp"
@@ -271,7 +337,8 @@ def verify(ctx, path: str | None = None, fail_on_leftovers: bool = False) -> dic
         return {"ok": False, "status": "unknown", "reasons": ["ledger não encontrado"], "path": resolved}
     target = str((ledger.get("target") or {}).get("raw") or "")
     matchers = (ledger.get("target") or {}).get("matchers") or [target]
-    current, findings = collect(ctx, target, matchers)
+    database = (ledger.get("target") or {}).get("database")
+    current, findings = collect(ctx, target, matchers, database)
     prior = {item["class"]: item for item in ledger.get("classes") or []}
     classes = []
     for item in current:

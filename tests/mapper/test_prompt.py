@@ -96,7 +96,7 @@ def test_prompt_exposes_params_and_intent():
     text = prompt.handle(_ctx(), {}).details
 
     assert "`code:read` (read) (file, start?, end?, max_lines?)" in text
-    assert "`db:query` (read) (sql, limit?)" in text
+    assert "`db:query` (read) (sql, limit?, database?)" in text
 
 
 def test_prompt_output_is_a_result_block_copied_to_the_clipboard(tmp_path, monkeypatch):

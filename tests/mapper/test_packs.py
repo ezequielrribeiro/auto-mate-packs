@@ -16,7 +16,7 @@ _CATALOG = {spec.name: spec for spec in all_tasks()}
 
 # nome -> (intent, required, optional), exatamente como registrado hoje.
 EXPECTED = {
-    "audit:removal": ("write", ["target"], ["kind", "matcher", "write", "json"]),
+    "audit:removal": ("write", ["target"], ["kind", "matcher", "write", "json", "database"]),
     "audit:verify": ("read", [], ["ledger", "fail_on_leftovers", "json"]),
     "code:blast": (
         "read",
@@ -29,6 +29,7 @@ EXPECTED = {
         [
             "path",
             "table",
+            "database",
             "symbol",
             "dir",
             "changed",
@@ -77,10 +78,10 @@ EXPECTED = {
     ),
     "code:symbol": ("read", ["name"], ["kind", "max_results"]),
     "context:pack": ("read", ["files"], ["ranges", "budget"]),
-    "db:links": ("read", [], ["file", "table", "max_file_mb"]),
-    "db:query": ("read", ["sql"], ["limit"]),
-    "db:schema": ("read", ["table"], []),
-    "db:snapshot": ("read", [], ["source"]),
+    "db:links": ("read", [], ["file", "table", "database", "max_file_mb"]),
+    "db:query": ("read", ["sql"], ["limit", "database"]),
+    "db:schema": ("read", ["table"], ["database"]),
+    "db:snapshot": ("read", [], ["source", "database"]),
     "env:check": ("read", [], []),
     "graph:stats": ("read", [], ["json"]),
     "graph:viz": ("write", ["export"], ["title"]),
@@ -106,7 +107,7 @@ OWNER = {name: ("core" if name in ("env:check", "prompt") else "mapper") for nam
 
 # Hash de EXPECTED (nome -> [intent, required, optional]). Qualquer mudança de
 # assinatura exige atualizar este valor de forma explícita.
-CONTRACT_SHA256 = "b6ec04d7ccc8cf9c1c3e24e791458bd53190f945027594be691ace789882316a"
+CONTRACT_SHA256 = "db05983cda373267fb86a9c80d050a85cb20edee896694204a27ecfc5a62327e"
 
 
 def _catalog():

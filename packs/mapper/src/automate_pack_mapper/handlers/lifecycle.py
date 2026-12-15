@@ -36,6 +36,8 @@ def install(pack, args):
             db_container=args.get("db_container"),
             app_container=args.get("app_container"),
             schema_dump=args.get("schema_dump"),
+            database=args.get("database"),
+            db_dialect=args.get("db_dialect"),
         )
     )
 

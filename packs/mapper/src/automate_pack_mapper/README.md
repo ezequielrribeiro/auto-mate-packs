@@ -126,10 +126,12 @@ registro e `PATH`
 | `--repo DIR` | `legacy.repo_path` do sistema legado (absoluto) |
 | `--stack PERFIL` | `legacy.stack`: `php-mysql`, `python`, `java-oracle`, `dotnet-sqlserver`, `ruby-postgres`, `node-postgres`, `custom` |
 | `--encoding CODEC` | `legacy.encoding` |
-| `--db-name DB` | `legacy.db_name` |
-| `--db-container NOME` | `legacy.db_container` |
+| `--database NOME` | grava as flags `--db-*` em `legacy.databases.<NOME>` |
+| `--db-name DB` | `legacy.db_name` (ou `databases.<NOME>.db_name`) |
+| `--db-container NOME` | `legacy.db_container` (ou `databases.<NOME>.db_container`) |
+| `--db-dialect DIALETO` | `legacy.db_dialect` (ou `databases.<NOME>.db_dialect`) |
 | `--app-container NOME` | `legacy.app_container` |
-| `--schema-dump ARQUIVO` | `legacy.schema_dump` (absoluto) |
+| `--schema-dump ARQUIVO` | `legacy.schema_dump` (ou `databases.<NOME>.schema_dump`, absoluto) |
 
 Para reinstalar as depend?ncias, rode `/mapper install --force`.
 
@@ -157,6 +159,67 @@ porque é ele que resolve o símbolo (função/método) de cada ocorrência de S
 
 O `prepare` define `MAPPER_DB_USER=rotacar_read` / `MAPPER_DB_PASSWORD=readpass` se
 não existirem (credenciais da fixture).
+
+## Vários bancos/schemas
+
+O formato de **banco único** continua igual. Para incluir outros bancos, declare
+`legacy.databases` (mapa `chave lógica -> configuração`). O bloco `legacy` é o
+padrão herdado (`db_container`, `db_user_env`, `db_password_env`, `db_dialect`,
+`stack`, `encoding`); o `db_name`/`schema_dump` da base continuam sendo o banco
+principal e viram uma entrada implícita se não aparecerem em `databases`:
+
+```jsonc
+legacy: {
+  stack: php-mysql,
+  db_container: mysql_box,
+  db_name: rotacar,
+  schema_dump: C:/dumps/rotacar.sql,
+  default_database: rotacar,          // opcional
+  databases: {
+    financeiro: {
+      db_name: financeiro,
+      schema_dump: C:/dumps/financeiro.sql,
+      db_dialect: mysql               // opcional (herda o perfil)
+    }
+  }
+}
+```
+
+- Chave lógica, `db_name` e `schema` (opcional, ex. Postgres/SQL Server) são aliases
+  aceitos por `--database` e por `banco.tabela`.
+- `schema_dump` e credenciais podem ser por banco; um mesmo dump com vários `USE`
+  pode ser compartilhado por entradas — as tabelas são separadas por schema.
+- **Banco padrão**: `legacy.default_database` → entrada que casa com
+  `legacy.db_name` → primeira. `db:snapshot` sem `--database` percorre todos;
+  falha em um banco retorna erro com o detalhe por banco.
+- **Artefatos**: com um banco, o layout antigo é preservado
+  (`knowledge/db/schema-catalog.json` + `tables/*.md`). Com dois ou mais:
+  `knowledge/db/<slug>/schema-catalog.json` + `<slug>/tables/*.md`, e o arquivo
+  raiz vira o índice `mapper.db-index.v1`.
+- **`db:schema`/`db:query`/`db:links`/`db:snapshot`** aceitam `--database`; tabela
+  ambígua sem qualificação gera erro pedindo `--database`/`banco.tabela`.
+- **`db:query`** escolhe contêiner/banco/dialeto da entrada e valida qualificadores:
+  referenciar um banco em outra conexão/dialeto é negado com a dica de usar
+  `--database`. A máscara de colunas consulta o catálogo correto.
+- **`db:links`**: SQL qualificado (`rotacar.tb_x`, `financeiro.tb_y`) e não
+  qualificado (atribuído ao banco padrão) geram vínculos com `database` resolvido;
+  `schema_ref` dinâmico continua preservado. PKs/FKs inferidas são por
+  `(banco, tabela)`, incluindo FKs entre schemas; visões vão para
+  `links/tables/<banco>/<tabela>.md` no modo multi.
+- **Store e consumidores**: `graph.sqlite` (schema v2, migração automática) guarda
+  `database` em `tables`/`table_ops`/`fk_inferred`; `code:brief`, `code:recall`,
+  `audit:*`, `graph:viz` e `code:blast` distinguem tabelas homônimas e aceitam
+  `--database`/`banco.tabela`. `ask` (`context db`) mostra uma seção por banco.
+
+```text
+/mapper install --database financeiro --db-name financeiro \
+  --db-container mysql_box --schema-dump C:/dumps/financeiro.sql
+/mapper run db:snapshot --database financeiro
+/mapper run db:schema --table financeiro.tb_titulos
+/mapper run db:query --sql "SELECT * FROM tb_titulos LIMIT 5" --database financeiro
+/mapper run db:links --database financeiro
+/mapper run code:brief --table financeiro.tb_titulos
+```
 
 ## Vários projetos
 
@@ -223,6 +286,8 @@ Executa uma tarefa do catálogo diretamente. Parâmetros usam `--chave valor` ou
 /mapper run code:search --pattern "UPDATE.*tb_veiculos" --path cadastro
 /mapper run code:read --file cadastro/veiculo.php --start 10 --end 40
 /mapper run db:schema --table tb_veiculos
+/mapper run db:schema --table financeiro.tb_titulos
+/mapper run db:query --sql "SELECT * FROM tb_titulos" --database financeiro
 ```
 
 Tarefas de leitura rodam sem confirmação. Tarefas de escrita pedem `y/N`; `--yes` pula a
@@ -235,7 +300,7 @@ confirmação somente na linha de comando.
 - `brief`: pacote ancorado quando a pergunta cita path/tabela/símbolo;
 - `map` (padrão): `workspace/knowledge/skeleton/MAP.md`;
 - `skeleton`: `workspace/knowledge/skeleton/SKELETON.md`;
-- `db` (padrão): resumo de tabelas/colunas de `schema-catalog.json`;
+- `db` (padrão): resumo de tabelas/colunas dos catálogos (uma seção por banco no multi);
 - `code`: ocorrências do identificador mais provável da pergunta (via `code:search`);
 - `rag:<fonte>`: trechos do pack `/rag` (opcional; exige o pack registrado e a fonte
   configurada em `rag.sources`). Sem `/rag`, entra como nota e o prompt continua.
@@ -263,6 +328,7 @@ segue o mesmo pipeline das demais tarefas (bloco `automate-result` impresso e co
 | `--yes` | `run` | Pula confirmação de escrita (não vale para blocos do LLM) |
 | `--dry-run` | `run` | Valida tarefa e política, sem executar |
 | `--chave valor` | `run` | Parâmetro da tarefa (`--split-map=true` etc.) |
+| `--database NOME` | `db:*`, `code:brief`, `audit:removal` | Seleciona banco lógico/schema no multi-banco |
 | `--context ...` | `ask` | Contextos do prompt |
 | `--full` | `prepare`, `code:skeleton` | Reindexação completa |
 | `--split-map` / `--map-part-chars N` | `code:skeleton` | Mapa completo em `map/part-NNN.md` + índice |
@@ -291,7 +357,7 @@ O workspace de conhecimento:
 ```text
 workspace/knowledge/
 ├── skeleton/   project.json + SKELETON.md + MAP.md + dirs/ (+ map/ com split_map)
-├── db/         schema-catalog.json + tables/*.md
+├── db/         schema-catalog.json + tables/*.md (multi: índice + <slug>/schema-catalog.json + <slug>/tables/*.md)
 └── links/      code-db-links + fk-inferred + includes + tables/*.md
 ```
 
@@ -316,10 +382,10 @@ workspace/knowledge/
 | `audit:verify` | read | Reexecuta o ledger e falha se sobrarem referências ativas |
 | `graph:stats` | read | Contagens do store SQLite (arquivos, símbolos, operações, FKs) |
 | `graph:viz` | write | Exporta um `index.html` estático (Contexto/Código/Outline) |
-| `db:snapshot` | read | Schema do banco (live MySQL/Postgres ou dump do dialeto do perfil) |
-| `db:schema` | read | Markdown de uma tabela |
-| `db:query` | read | SELECT/SHOW/DESCRIBE/EXPLAIN |
-| `db:links` | read | SQL embutido + FKs inferidas + includes/imports + visões `tables/*.md` |
+| `db:snapshot` | read | Schema dos bancos configurados (live MySQL/Postgres ou dump; `--database`) |
+| `db:schema` | read | Markdown de uma tabela (`--database`/`banco.tabela`) |
+| `db:query` | read | SELECT/SHOW/DESCRIBE/EXPLAIN (`--database`) |
+| `db:links` | read | SQL embutido + FKs inferidas + includes/imports + visões `tables/*.md` (por banco no multi) |
 | `env:check` | read | Git, Docker (opcional), workspace e perfil |
 | `prompt` | read | Prompt do LLM com o catálogo vivo |
 
@@ -404,6 +470,12 @@ contém a linha (resolvido pelo esqueleto). Regras de resolução relevantes:
 O Markdown mostra o qualificador como ``[schema: `schema_a`]``. `db:links` precisa ser
 reexecutado para preencher `schema`/`schema_ref` em mapas antigos.
 
+**Múltiplos bancos.** Com `legacy.databases`, cada vínculo ganha `database` resolvido:
+schema literal que casa com a configuração → chave lógica; SQL sem qualificador → banco
+padrão; `schema_ref` dinâmico fica sem banco atribuído. PKs e FKs inferidas são
+indexadas por `(banco, tabela)` e podem cruzar schemas qualificados; as visões vão para
+`links/tables/<banco>/<tabela>.md` e o JSON mantém `database`/`ref_database`.
+
 ## Frescor do mapa
 
 `code:skeleton` e `db:links` gravam `workspace/knowledge/manifest.json` com commit,
@@ -433,9 +505,13 @@ Além do manifesto, `code:skeleton` e `db:links` alimentam
 | Tabela | Conteúdo |
 |---|---|
 | `files` / `symbols` / `imports` | arquivos, símbolos e imports do esqueleto |
-| `tables` / `table_ops` | tabelas e operações SQL (read/write, arquivo, linha, símbolo) |
-| `fk_inferred` / `includes` | FKs inferidas e `include`/`require`/`import` |
+| `tables` / `table_ops` | tabelas e operações SQL (banco, read/write, arquivo, linha, símbolo) |
+| `fk_inferred` / `includes` | FKs inferidas (com `from_database`/`to_database`) e `include`/`require`/`import` |
 | `index_cache` | hash + versão do parser por arquivo (reuso incremental) |
+
+O schema v2 do store identifica tabela por `(database, name)`; um store v1 é migrado
+automaticamente no `connect` (linhas antigas ficam com `database=''`; rode `db:links`
+para popular os novos campos).
 
 O store é consultável por `graphdb.impact_by_table`, `impact_by_symbol` e
 `files_by_surface`; o `code:brief` usa essas consultas. `mapper config` mostra
@@ -445,6 +521,8 @@ O store é consultável por `graphdb.impact_by_table`, `impact_by_symbol` e
 
 ```text
 code:brief --table tb_alugueis
+code:brief --table financeiro.tb_titulos
+code:brief --database financeiro --table tb_titulos
 code:brief --path codigo-fonte/aluguel/devolver.php
 code:brief --symbol salvar_veiculo
 code:brief --dir cadastro --mode planning --budget 4000
@@ -530,6 +608,8 @@ falha em regressão de `recall@5` (`--fail-on-regression`). Métricas são opt-i
 
 ```text
 run audit:removal --target tb_veiculos --yes
+run audit:removal --target financeiro.tb_titulos --yes
+run audit:removal --target tb_titulos --database financeiro --yes
 run audit:verify --fail_on_leftovers
 run audit:verify --ledger caminho/ledger.json --json
 ```
@@ -600,11 +680,14 @@ auto-mate /mapper config --set legacy.repo_path=C:/projetos/locadora
 auto-mate /mapper config --set '{"legacy":{"stack":"php-mysql"},"workspace":"C:/mapas"}'
 auto-mate /mapper config --get legacy.repo_path --json
 auto-mate /mapper config --project locadora --get legacy.stack --json
+auto-mate /mapper config --set legacy.databases.financeiro.db_name=financeiro
+auto-mate /mapper config --set legacy.databases.financeiro.schema_dump=C:/dumps/financeiro.sql
+auto-mate /mapper config --get legacy.databases.financeiro.schema_dump --json
 ```
 
 O valor passa por `json.loads` quando possível (`true`, `3`, `[".go"]` viram tipos;
-`C:\x` continua string) e `workspace`/`legacy.repo_path`/`legacy.schema_dump` são
-gravados como caminhos absolutos. Sem `--config`, a escrita vai para o overlay
+`C:\x` continua string) e `workspace`/`legacy.repo_path`/`legacy.schema_dump` (inclusive
+`legacy.databases.<nome>.schema_dump`) são gravados como caminhos absolutos. Sem `--config`, a escrita vai para o overlay
 `automate.local.json`; com `--config <arquivo>.json`, o próprio arquivo é atualizado.
 `--json` imprime JSON puro; sem ele, saem as linhas `config:`/`set:`/`key:`.
 
@@ -621,6 +704,8 @@ Campos relevantes:
 | `legacy.extensions` | `code:skeleton`, `db:links` | Sobrepõe as extensões do perfil |
 | `legacy.languages` | `code:skeleton`, `code:outline` | Extensão → linguagem do ast-grep (ex.: `".phtml": "php"`) |
 | `legacy.db_dialect` | `db:snapshot`, `db:links` | Sobrepõe o dialeto do perfil |
+| `legacy.databases` | `db:*`, `code:brief`, `ask` | Mapa `chave -> {db_name, db_container, schema_dump, db_dialect, schema, ...}`; herda o bloco `legacy` |
+| `legacy.default_database` | `db:*` | Banco padrão quando há vários (fallback: `db_name`/primeiro) |
 | `legacy.repo_path` | `code:*`, `db:links`, hooks | Repositório legado |
 | `legacy.exclude` / `skeleton.exclude` | `code:skeleton`, `db:links` | Globs excluídos da varredura |
 | `skeleton.max_symbols` / `recent_days` | `code:skeleton` | Símbolos por arquivo no SKELETON.md; janela de commits do ranking |
@@ -635,9 +720,9 @@ Campos relevantes:
 | `output.ask_context` / `ask_budget` / `token_chars` | `ask` | Contextos padrão (`map,db`), orçamento e caracteres por token |
 | `policy.redact.*` | `ask`, `context:pack`, MCP | `enabled`, `patterns`, `columns`, `secrets`, `apply_to`, `keep_raw_log` |
 | `legacy.app_container` | `db:snapshot` (live) | Contêiner da aplicação |
-| `legacy.db_container` | `db:snapshot` live, `db:query` | Contêiner MySQL |
-| `legacy.db_name` | `db:snapshot`, `db:query` | Banco consultado |
-| `legacy.schema_dump` | `db:snapshot` fallback | Estrutura sem dados |
+| `legacy.db_container` | `db:snapshot` live, `db:query` | Contêiner MySQL (herdado pelas entradas de `databases`) |
+| `legacy.db_name` | `db:snapshot`, `db:query` | Banco principal/consultado (entrada implícita no multi) |
+| `legacy.schema_dump` | `db:snapshot` fallback | Estrutura sem dados do banco principal; cada banco pode ter o seu |
 | `tools.rg` | `code:search`, `code:symbol` | Padrão: `rg` do PATH |
 | `policy.allowed_roots` | leitura/escrita | Raízes extras; o repo e o workspace do projeto são sempre permitidos |
 
