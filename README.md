@@ -13,6 +13,7 @@ packs e o manifesto de release deles.
 | `/dev` | Task runner e scaffold de packs |
 | `/docker` | Ambientes e containers Docker |
 | `/mapper` | Mapeamento de código-fonte e banco |
+| `/playwright` | Interface para o playwright-cli (browser, snapshots, rede e debug) |
 | `/rag` | RAG local de documentos (ingestão e busca híbrida) |
 | `/watcher` | Observadores de clipboard e pasta |
 

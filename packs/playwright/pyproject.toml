@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "automate-pack-playwright"
+version = "0.1.0"
+description = "Interface para o playwright-cli (browser, snapshots, rede e debug)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.entry-points."automate.packs"]
+playwright = "automate_pack_playwright.pack:PACK"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.automate]
+command = "playwright"
+description = "Interface para o playwright-cli (browser, snapshots, rede e debug)"
+api = ">=3,<4"
+skills = ["automate-playwright"]
+config_section = "playwright"
+source_root = "src"

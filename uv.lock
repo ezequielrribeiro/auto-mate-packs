@@ -16,6 +16,7 @@ members = [
     "automate-pack-dev",
     "automate-pack-docker",
     "automate-pack-mapper",
+    "automate-pack-playwright",
     "automate-pack-rag",
     "automate-pack-watcher",
 ]
@@ -211,6 +212,11 @@ requires-dist = [
     { name = "pyperclip", specifier = ">=1.8" },
     { name = "sqlglot", specifier = ">=30.0" },
 ]
+
+[[package]]
+name = "automate-pack-playwright"
+version = "0.1.0"
+source = { editable = "packs/playwright" }
 
 [[package]]
 name = "automate-pack-rag"

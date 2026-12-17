@@ -15,6 +15,7 @@ pelo workspace uv.
 - `scripts/release.py` — gera `.matepack` e `release.json`
 - `packs/mapper/skills/automate-mapper/` — skill do pack `/mapper`
 - `packs/brain/skills/automate-brain/` — skill do pack `/brain`
+- `packs/playwright/skills/automate-playwright/` — skill do pack `/playwright`
 
 ## Contrato
 

@@ -8,7 +8,7 @@ import pytest
 
 from automate.factory import build_executor
 
-PACKS = ("/docker", "/dev", "/desktop", "/rag", "/watcher", "/brain")
+PACKS = ("/docker", "/dev", "/desktop", "/rag", "/watcher", "/brain", "/playwright")
 
 
 @pytest.fixture(scope="module")

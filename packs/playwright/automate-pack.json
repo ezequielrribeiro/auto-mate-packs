@@ -1,0 +1,14 @@
+{
+  "command": "playwright",
+  "package": "automate_pack_playwright",
+  "entry": "automate_pack_playwright.pack:PACK",
+  "api": ">=3,<4",
+  "version": "0.1.0",
+  "description": "Interface para o playwright-cli (browser, snapshots, rede e debug)",
+  "platform": "",
+  "config_section": "playwright",
+  "source_root": "src",
+  "skills": [
+    "automate-playwright"
+  ]
+}
