@@ -137,10 +137,9 @@ class Executor:
         if manifest is None or not sub:
             return False, False
         try:
-            passthrough = catalog.is_passthrough(manifest, sub)
             return (
-                passthrough or catalog.supports(manifest, sub, "yes"),
-                passthrough or catalog.supports(manifest, sub, "no-clipboard"),
+                catalog.supports(manifest, sub, "yes"),
+                catalog.supports(manifest, sub, "no-clipboard"),
             )
         except Exception:  # noqa: BLE001 - catálogo é best-effort
             return False, False

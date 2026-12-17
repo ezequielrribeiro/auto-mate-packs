@@ -93,9 +93,9 @@ def load_settings(config: dict | None = None) -> Settings:
     """Configuração efetiva; nunca levanta exceção por config ausente/inválida."""
     if config is None:
         try:
-            from automate.packs.config import load_config
+            from automate.api import pack_config
 
-            config = load_config()
+            config = pack_config()
         except Exception:  # noqa: BLE001 - config é opcional
             config = {}
     node = _section(config)

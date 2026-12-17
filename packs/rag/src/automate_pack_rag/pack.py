@@ -46,6 +46,11 @@ PACK = PackManifest(
                     metavar="tipo",
                     help="manuals|tickets|wiki",
                 ),
+                Option(
+                    "sync",
+                    type="bool",
+                    help="Remove do destino o que não existe mais na origem",
+                ),
             ),
         ),
         "ingest": SubCommand(
@@ -86,6 +91,11 @@ PACK = PackManifest(
                     "yes",
                     type="bool",
                     help="Confirma a remoção do índice da fonte",
+                ),
+                Option(
+                    "purge-raw",
+                    type="bool",
+                    help="Também remove os documentos em raw da fonte",
                 ),
             ),
         ),

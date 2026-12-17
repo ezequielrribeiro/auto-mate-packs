@@ -138,3 +138,20 @@ def test_brief_table_lists_every_line_of_a_file_that_also_writes(tmp_path):
 
     text = briefing.render(packet)
     assert "`cadastro/relatorio.php:9-9` — escreve em tb_veiculos (+ lê tb_veiculos: L3, L6)" in text
+
+
+def test_freshness_summary_groups_and_truncates_reasons():
+    reasons = [f"tamanho mudou: src/f{i}.py" for i in range(7)]
+    reasons += [f"mtime mudou: src/m{i}.py" for i in range(5)]
+    reasons += ["commit mudou: aaaaaaaa -> bbbbbbbb"]
+
+    summary = briefing._freshness_summary(reasons)
+
+    assert summary.count("src/") == 10
+    assert "tamanho mudou: src/f0.py, src/f1.py" in summary
+    assert "commit mudou" not in summary
+    assert "+3 outros" in summary
+    assert "knowledge:verify --json" in summary
+
+    small = briefing._freshness_summary(["arquivo removido: a.py", "mtime mudou: b.py"])
+    assert small == "arquivo removido: a.py; mtime mudou: b.py"

@@ -56,12 +56,20 @@ def run(pack, parsed):
         print("[bold]Saúde:[/bold]")
         for name, source in sources.items():
             status = index.status(source)
-            checks[name] = {"index": status}
+            orphan_paths = index.orphans(source)
+            checks[name] = {"index": status, "orphans": orphan_paths}
             index_label = "ok" if status["has_index"] else "ausente"
             print(
                 f"  {name}: índice={index_label} "
                 f"({status['num_chunks']} chunk(s))"
             )
+            if orphan_paths:
+                print(
+                    f"    aviso: {len(orphan_paths)} órfão(s) no índice "
+                    "(arquivo removido do raw); rode `/rag ingest`"
+                )
+                for orphan in orphan_paths:
+                    print(f"      - {escape(orphan)}")
 
     data = {
         "sources": [source.describe() for source in sources.values()],

@@ -27,11 +27,17 @@ def run(pack, parsed):
         )
         return False, {"error": str(exc)}
 
+    purge_raw = bool(parsed.get("purge_raw"))
     if not parsed.get("yes"):
+        raw_note = (
+            f" e os documentos em raw ({source.raw_dir})"
+            if purge_raw
+            else " (os documentos em raw não são apagados; use --purge-raw)"
+        )
         message = (
             f"removeria o índice de {source.name}: {source.vector_db_dir} "
-            f"e {source.processed_dir}.\n"
-            "Os documentos em raw não são apagados. Repita com --yes."
+            f"e {source.processed_dir}{raw_note}.\n"
+            "Repita com --yes."
         )
         print(f"[yellow]{escape(message)}[/yellow]")
         output.emit(
@@ -45,7 +51,7 @@ def run(pack, parsed):
         return False, {"error": "confirmação necessária", "requires": "--yes"}
 
     try:
-        removed = index.reset(source)
+        removed = index.reset(source, purge_raw=purge_raw)
         service.clear_services(source.name)
     except RagConfigError as exc:
         print(f"[red]{escape(str(exc))}[/red]")

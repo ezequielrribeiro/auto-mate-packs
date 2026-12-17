@@ -3,7 +3,7 @@
   "package": "automate_pack_playwright",
   "entry": "automate_pack_playwright.pack:PACK",
   "api": ">=3,<4",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Interface para o playwright-cli (browser, snapshots, rede e debug)",
   "platform": "",
   "config_section": "playwright",

@@ -15,7 +15,12 @@ def run(pack, parsed):
     started = time.perf_counter()
     try:
         source = get_source(parsed.get("source"))
-        result = ingest.import_files(source, parsed["path"], parsed["kind"])
+        result = ingest.import_files(
+            source,
+            parsed["path"],
+            parsed["kind"],
+            sync=bool(parsed.get("sync")),
+        )
     except RagConfigError as exc:
         print(f"[red]{escape(str(exc))}[/red]")
         output.emit(
@@ -48,6 +53,10 @@ def run(pack, parsed):
     )
     for path in result.files:
         print(f"  - {escape(path)}")
+    if result.removed:
+        print(f"{len(result.removed)} arquivo(s) removido(s) do destino:")
+        for path in result.removed:
+            print(f"  - {escape(path)}")
 
     data = {
         "source": source.name,
@@ -57,6 +66,7 @@ def run(pack, parsed):
         "skipped": result.skipped,
         "destination": result.destination,
         "files": result.files,
+        "removed": result.removed,
     }
     output.emit(
         "/rag import",

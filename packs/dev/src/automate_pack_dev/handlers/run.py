@@ -455,13 +455,11 @@ def _run_task(
 def _task_allowed(task_name: str) -> tuple[bool, str]:
     """Aplica ``dev.tasks.allow``/``dev.tasks.deny`` (opt-in)."""
     try:
-        from automate.packs.config import load_config
+        from automate.api import pack_config
 
-        config = load_config()
+        node = pack_config("dev")
     except Exception:  # noqa: BLE001 - sem config, não bloqueia
         return True, ""
-
-    node = config.get("dev")
     tasks = node.get("tasks") if isinstance(node, dict) else None
     if not isinstance(tasks, dict):
         return True, ""

@@ -483,6 +483,31 @@ def _also_text(item: dict) -> str:
     return f" (+ {'; '.join(parts)})"
 
 
+FRESHNESS_REASON_LIMIT = 10
+
+
+def _freshness_summary(reasons, limit: int = FRESHNESS_REASON_LIMIT) -> str:
+    """Resume os motivos de frescor agrupados por tipo, limitando a linha."""
+    items = [str(item) for item in (reasons or [])]
+    shown = items[: max(limit, 0)]
+    groups: dict[str, list[str]] = {}
+    for reason in shown:
+        label, sep, detail = reason.partition(": ")
+        if sep:
+            groups.setdefault(label, []).append(detail)
+        else:
+            groups.setdefault("", []).append(reason)
+    parts = [
+        (f"{label}: " if label else "") + ", ".join(values)
+        for label, values in groups.items()
+    ]
+    text = "; ".join(parts)
+    remaining = len(items) - len(shown)
+    if remaining > 0:
+        text += f"; +{remaining} outros (veja `knowledge:verify --json`)"
+    return text
+
+
 def _render(packet: dict) -> str:
     anchor = packet["anchor"]
     freshness = packet["freshness"]
@@ -572,7 +597,9 @@ def build(ctx, params) -> dict:
     if not counts["files"]:
         findings.append("store vazio; rode `code:skeleton` e `db:links`")
     if fresh["status"] != "fresh":
-        findings.append(f"frescor {fresh['status']}: {'; '.join(fresh.get('reasons') or [])}")
+        findings.append(
+            f"frescor {fresh['status']}: {_freshness_summary(fresh.get('reasons'))}"
+        )
 
     _mark_stale(read_first, _stale_paths(ctx))
     note_hits = []

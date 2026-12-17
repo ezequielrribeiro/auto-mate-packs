@@ -186,6 +186,32 @@ def test_run_raw_forwards_global_options(monkeypatch, capsys, tmp_path):
     assert "task: playwright:run" in printed
 
 
+def test_runner_strips_host_flags_from_passthrough(monkeypatch, capsys, tmp_path):
+    cfg = _settings(tmp_path)
+    monkeypatch.setattr(runner, "load_settings", lambda: cfg)
+    monkeypatch.setattr(env, "resolve_cli", lambda _settings: _resolution(tmp_path))
+    calls = []
+
+    def fake_run(argv, *, timeout_ms=0, cwd=None, env=None):
+        calls.append(argv)
+        return ProcResult(0, "ok", "")
+
+    monkeypatch.setattr(runner, "run_process", fake_run)
+
+    ok, _ = run_handlers.cmd_snapshot(
+        None,
+        ["--depth=3", "--yes", "--yes=1", "--no-yes", "--no-clipboard", "--clipboard"],
+    )
+    assert ok is True
+    tail = calls[0][2:]
+    assert tail == ["snapshot", "--depth=3"]
+
+    ok, _ = run_handlers.run_raw(None, ["snapshot", "--depth=3", "--yes", "--no-clipboard"])
+    assert ok is True
+    assert calls[1][2:] == ["snapshot", "--depth=3"]
+    capsys.readouterr()
+
+
 def test_run_raw_without_command_returns_error(capsys, tmp_path):
     ok, data = run_handlers.run_raw(None, [])
     assert ok is False

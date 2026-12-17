@@ -33,18 +33,13 @@ def _template_body(kind: str, text: str) -> str:
 
 def _suggest_touches(pack, title: str) -> list[str]:
     """Consulta o ``/mapper`` (opcional); qualquer falha degrada para vazio."""
-    registry = getattr(getattr(pack, "context", None), "registry", None)
-    if registry is None:
-        return []
-    command = registry.get("/mapper")
-    if command is None:
-        return []
+    from automate.api import run_command
+
     found: list[str] = []
     try:
-        with contextlib.redirect_stdout(io.StringIO()):
-            ok, payload = command.execute(
-                ["run", "code:recall", f"--query={title}", "--json"]
-            )
+        ok, payload, _output = run_command(
+            ["/mapper", "run", "code:recall", f"--query={title}", "--json"]
+        )
     except Exception:  # noqa: BLE001 - integração opcional
         return []
     if not ok or not isinstance(payload, dict):

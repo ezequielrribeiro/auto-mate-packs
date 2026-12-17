@@ -200,13 +200,26 @@ def ingest(
     return replace(result, seconds=time.perf_counter() - start)
 
 
-def reset(source: Source) -> list[str]:
+def reset(source: Source, *, purge_raw: bool = False) -> list[str]:
     with index_lock(source):
         removed = _clear_index(source)
         if os.path.isdir(source.processed_dir):
             shutil.rmtree(source.processed_dir, ignore_errors=True)
             removed.append(source.processed_dir)
+        if purge_raw and os.path.isdir(source.raw_dir):
+            shutil.rmtree(source.raw_dir, ignore_errors=True)
+            removed.append(source.raw_dir)
         return removed
+
+
+def orphans(source: Source) -> list[str]:
+    """Arquivos no manifesto de ingestão que já não existem em raw."""
+    from .incremental import load_manifest
+
+    previous = load_manifest(source.processed_dir).get("files") or {}
+    if not isinstance(previous, dict):
+        return []
+    return sorted(str(path) for path in previous if not os.path.isfile(str(path)))
 
 
 def status(source: Source) -> dict:

@@ -19,6 +19,7 @@ class ImportResult:
     kind: str
     destination: str
     files: list[str] = field(default_factory=list)
+    removed: list[str] = field(default_factory=list)
     skipped: int = 0
     tickets: int = 0
 
@@ -211,10 +212,38 @@ def _copy_file_text(path: str, text: str) -> None:
         fh.write(text)
 
 
+def _sync_remove(dst: str, files: list[str]) -> list[str]:
+    """Remove do destino os arquivos que não vieram da origem atual."""
+    keep = {os.path.normcase(os.path.abspath(path)) for path in files}
+    removed: list[str] = []
+    if not os.path.isdir(dst):
+        return removed
+    for root, dirs, names in os.walk(dst, topdown=False):
+        for name in sorted(names):
+            path = os.path.join(root, name)
+            if os.path.normcase(os.path.abspath(path)) in keep:
+                continue
+            try:
+                os.remove(path)
+            except OSError:
+                continue
+            removed.append(path)
+        for name in dirs:
+            path = os.path.join(root, name)
+            try:
+                if not os.listdir(path):
+                    os.rmdir(path)
+            except OSError:
+                continue
+    return sorted(removed)
+
+
 # ---------------------------------------------------------------------------
 # Import
 # ---------------------------------------------------------------------------
-def import_files(source: Source, path: str, kind: str) -> ImportResult:
+def import_files(
+    source: Source, path: str, kind: str, *, sync: bool = False
+) -> ImportResult:
     """Copia ``path`` para ``<raw>/<doc_type>/<prefix>/<kind>``."""
     src, dst = _ensure_import_target(source, path, kind)
     os.makedirs(dst, exist_ok=True)
@@ -226,7 +255,11 @@ def import_files(source: Source, path: str, kind: str) -> ImportResult:
             result.files = files
             result.skipped = skipped
             result.tickets = tickets
+            if sync:
+                result.removed = _sync_remove(dst, files)
             return result
 
     result.files, result.skipped = _generic_import(src, dst)
+    if sync:
+        result.removed = _sync_remove(dst, result.files)
     return result

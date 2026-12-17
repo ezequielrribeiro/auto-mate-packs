@@ -217,6 +217,33 @@ def test_import_copies_allowed_files_preserving_structure(tmp_path, monkeypatch)
     assert (destination / "sub" / "b.md").is_file()
 
 
+def test_import_sync_removes_files_gone_from_origin(tmp_path, monkeypatch):
+    from automate_pack_rag.core import ingest
+
+    source = _source(tmp_path, monkeypatch)
+    origin = tmp_path / "origem"
+    (origin / "sub").mkdir(parents=True)
+    (origin / "a.md").write_text("manual", encoding="utf-8")
+    (origin / "sub" / "b.md").write_text("texto", encoding="utf-8")
+
+    ingest.import_files(source, str(origin), "manuals")
+    destination = tmp_path / "data" / "raw" / "user" / "docs" / "manuals"
+    (origin / "sub" / "b.md").unlink()
+    (origin / "sub" / "c.md").write_text("novo", encoding="utf-8")
+
+    result = ingest.import_files(source, str(origin), "manuals", sync=True)
+
+    assert (destination / "a.md").is_file()
+    assert not (destination / "sub" / "b.md").exists()
+    assert (destination / "sub" / "c.md").is_file()
+    assert any(path.endswith("b.md") for path in result.removed)
+
+    # sem --sync o arquivo antigo permanece
+    (origin / "sub" / "c.md").unlink()
+    ingest.import_files(source, str(origin), "manuals")
+    assert (destination / "sub" / "c.md").is_file()
+
+
 def test_import_rejects_the_destination_itself(tmp_path, monkeypatch):
     from automate_pack_rag.core import ingest
 
@@ -314,6 +341,30 @@ def test_ingest_search_and_reset(tmp_path, monkeypatch, fake_embedder):
     assert ok is True
     assert not source.has_index
     assert os.path.isfile(os.path.join(source.raw_dir, "user", "docs", "manuals", "manual.md"))
+
+
+def test_reset_purge_raw_removes_raw_only_when_requested(tmp_path, monkeypatch):
+    from automate_pack_rag.core import index
+
+    source = _source(tmp_path, monkeypatch)
+    _manual(source)
+    assert os.path.isdir(source.raw_dir)
+
+    index.reset(source)
+    assert os.path.isdir(source.raw_dir)
+
+    index.reset(source, purge_raw=True)
+    assert not os.path.exists(source.raw_dir)
+
+
+def test_list_check_reports_orphans_from_manifest(tmp_path, monkeypatch):
+    from automate_pack_rag.core import incremental, index
+
+    source = _source(tmp_path, monkeypatch)
+    missing = os.path.join(source.raw_dir, "user", "docs", "manuals", "sumiu.md")
+    incremental.save_manifest(source.processed_dir, {missing: {"sha256": "x"}})
+
+    assert index.orphans(source) == [missing]
 
 
 def test_ingest_publishes_progress(tmp_path, monkeypatch, fake_embedder):

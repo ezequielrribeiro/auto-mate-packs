@@ -165,6 +165,7 @@ PACK = MapperPackManifest(
             f"{_HANDLERS}.common:run_task",
             description="Executa uma tarefa do catálogo do pack",
             passthrough=True,
+            accepts_host_flags=True,
         ),
         "tasks": SubCommand(
             "",

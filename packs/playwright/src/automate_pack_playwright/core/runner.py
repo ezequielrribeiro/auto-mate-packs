@@ -197,6 +197,17 @@ def missing_cli_block(
     )
 
 
+def strip_host_flags(argv: list[str]) -> list[str]:
+    """Descarta opções globais do host (watcher/MCP) antes do playwright-cli."""
+    return [
+        token
+        for token in (str(item) for item in argv)
+        if token
+        not in ("--yes", "--no-yes", "--clipboard", "--no-clipboard")
+        and not token.startswith("--yes=")
+    ]
+
+
 def run_playwright(
     argv: list[str],
     *,
@@ -207,7 +218,7 @@ def run_playwright(
     """Executa ``playwright-cli <argv>`` e devolve o bloco ``automate-result``."""
     started = time.perf_counter()
     cfg = settings or load_settings()
-    raw_argv = [str(item) for item in argv]
+    raw_argv = strip_host_flags([str(item) for item in argv])
     if not raw_argv:
         return blank_command_result(task, settings=cfg)
 
