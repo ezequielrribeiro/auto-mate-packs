@@ -578,11 +578,18 @@ def prepare(
     progress = Progress("prepare", log_path=str(PLUGIN_ROOT / "workspace" / "prepare.log"))
     progress.start(f"base de conhecimento: {len(tasks)} etapa(s)")
 
+    warnings = 0
     for task, params in tasks:
         progress.log(f"executando {task}")
         result = _run_task(config, task, params, project)
-        details.append(result.summary)
         if not result.success:
+            if task == "db:snapshot" and not params.get("database"):
+                warnings += 1
+                note = f"{task}: ignorado ({result.summary})"
+                details.append(note)
+                progress.log(note)
+                continue
+            details.append(result.summary)
             progress.finish(f"interrompido em {task}")
             return TaskResult(
                 False,
@@ -591,10 +598,14 @@ def prepare(
                 exit_code=result.exit_code,
                 status=result.status,
             )
+        details.append(result.summary)
         progress.log(f"{task}: {result.summary}")
 
     progress.finish("base de conhecimento preparada")
-    return TaskResult(True, "base de conhecimento preparada", details="\n".join(details))
+    summary = "base de conhecimento preparada"
+    if warnings:
+        summary += f" ({warnings} aviso(s) de banco)"
+    return TaskResult(True, summary, details="\n".join(details))
 
 
 # ---------------------------------------------------------------------------

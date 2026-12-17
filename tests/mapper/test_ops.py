@@ -150,6 +150,65 @@ def test_prepare_indexes_skeleton_before_links(monkeypatch):
     assert tasks == ["db:snapshot", "code:skeleton", "db:links"]
 
 
+def test_prepare_continues_when_database_snapshot_is_unavailable(monkeypatch):
+    tasks = []
+
+    monkeypatch.setattr(ops, "ensure_config", lambda *args, **kwargs: "cfg")
+    monkeypatch.setattr(ops, "_set_db_env", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ops, "Progress", lambda *a, **k: _SilentProgress())
+
+    def fake_task(config, task, params=None, project=None):
+        tasks.append(task)
+        if task == "db:snapshot":
+            return TaskResult(False, "docker indisponível e dump ausente", exit_code=2)
+        return TaskResult(True, f"{task} ok")
+
+    monkeypatch.setattr(ops, "_run_task", fake_task)
+
+    result = ops.prepare()
+
+    assert result.success is True
+    assert tasks == ["db:snapshot", "code:skeleton", "db:links"]
+    assert "aviso" in result.summary
+    assert "db:snapshot: ignorado" in result.details
+
+
+def test_prepare_still_fails_when_skeleton_fails(monkeypatch):
+    tasks = []
+
+    monkeypatch.setattr(ops, "ensure_config", lambda *args, **kwargs: "cfg")
+    monkeypatch.setattr(ops, "_set_db_env", lambda *args, **kwargs: None)
+    monkeypatch.setattr(ops, "Progress", lambda *a, **k: _SilentProgress())
+
+    def fake_task(config, task, params=None, project=None):
+        tasks.append(task)
+        if task == "code:skeleton":
+            return TaskResult(False, "sem permissão", exit_code=2)
+        return TaskResult(True, f"{task} ok")
+
+    monkeypatch.setattr(ops, "_run_task", fake_task)
+
+    result = ops.prepare()
+
+    assert result.success is False
+    assert "interrompida em code:skeleton" in result.summary
+    assert tasks == ["db:snapshot", "code:skeleton"]
+
+
+class _SilentProgress:
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def start(self, *args, **kwargs):
+        pass
+
+    def log(self, *args, **kwargs):
+        pass
+
+    def finish(self, *args, **kwargs):
+        pass
+
+
 def test_config_info_includes_profile_and_skeleton(tmp_path, monkeypatch):
     import json
 

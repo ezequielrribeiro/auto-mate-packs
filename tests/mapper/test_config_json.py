@@ -117,7 +117,9 @@ def test_explicit_root_path_still_applies_the_local_overlay(tmp_path, monkeypatc
 # Vários projetos (mapper.projects)
 # ---------------------------------------------------------------------------
 def _use_projects(tmp_path, monkeypatch, default="locadora"):
-    monkeypatch.chdir(tmp_path)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir(exist_ok=True)
+    monkeypatch.chdir(outside)
     section = {
         "workspace": "ws",
         "output": {"ask_budget": 100},
@@ -316,9 +318,23 @@ def test_most_specific_repo_path_wins(tmp_path, monkeypatch):
 
 def test_without_marker_or_cwd_match_the_default_is_used(tmp_path, monkeypatch):
     _use_projects_abs(tmp_path, monkeypatch)
-    monkeypatch.chdir(tmp_path)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    monkeypatch.chdir(outside)
 
     assert config.load_config()["_project"] == "locadora"
+
+
+def test_cwd_parent_of_multiple_projects_requires_explicit_choice(
+    tmp_path, monkeypatch
+):
+    _use_projects_abs(tmp_path, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+
+    with pytest.raises(config.ConfigError, match="vários projetos mapeados"):
+        config.load_config()
+
+    assert config.load_config(project="cli")["_project"] == "cli"
 
 
 def test_flat_section_keeps_single_project_behavior(tmp_path, monkeypatch):

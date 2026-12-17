@@ -416,11 +416,33 @@ def _cwd_project(
     return chosen
 
 
+def _cwd_child_projects(
+    projects: dict, base: str | None = None, start: str | None = None
+) -> list[str]:
+    """Projetos cujos ``repo_path`` estão dentro do cwd (cwd é o diretório pai)."""
+    try:
+        cwd = _absolute(start or os.getcwd())
+    except OSError:
+        return []
+    found: list[str] = []
+    for name, entry in projects.items():
+        if not isinstance(entry, dict):
+            continue
+        repo = (entry.get("legacy") or {}).get("repo_path")
+        if not repo:
+            continue
+        root = _absolute(repo, base)
+        if root != cwd and _is_within(root, cwd):
+            found.append(str(name))
+    return found
+
+
 def _apply_project(section: dict, project: str | None = None) -> dict:
     """Config efetiva do projeto.
 
     ``--project`` → ``MAPPER_PROJECT`` → ``.automate.json`` → ``repo_path`` que
-    contém o cwd → ``default``.
+    contém o cwd → ``default``. Quando o cwd é o diretório pai de vários
+    projetos cadastrados, exige uma escolha explícita em vez de usar o default.
     """
     projects = section.get("projects")
     if not isinstance(projects, dict) or not projects:
@@ -436,7 +458,20 @@ def _apply_project(section: dict, project: str | None = None) -> dict:
         chosen = marker if marker in projects else None
     if chosen is None:
         base_dir = os.path.dirname(os.path.abspath(section.get("_path") or ""))
-        chosen = _cwd_project(projects, base=base_dir or None) or section.get("default")
+        chosen = _cwd_project(projects, base=base_dir or None)
+        if chosen is None:
+            children = _cwd_child_projects(projects, base=base_dir or None)
+            if len(children) > 1:
+                listed = ", ".join(sorted(children))
+                raise ConfigError(
+                    f"o diretório atual contém vários projetos mapeados ({listed}); "
+                    f"informe --project NOME (disponíveis: {available}) ou crie "
+                    "um .automate.json"
+                )
+            if len(children) == 1:
+                chosen = children[0]
+    if chosen is None:
+        chosen = section.get("default")
     if not chosen:
         raise ConfigError(
             "a seção 'mapper' declara vários projetos; informe --project NOME "
