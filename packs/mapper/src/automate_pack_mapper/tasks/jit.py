@@ -115,8 +115,10 @@ def _run_rg(
     if rg_encoding:
         cmd.extend(["--encoding", rg_encoding])
     if glob:
-        cmd.extend(["--glob", glob])
-    cmd.extend([pattern, *roots])
+        cmd.append(f"--glob={glob}")
+    # `--` encerra as opções: um pattern iniciado por `-` (ex.: `--pre=...`)
+    # é tratado como padrão literal, nunca como flag do ripgrep.
+    cmd.extend(["--", pattern, *roots])
 
     env = dict(os.environ)
     env["PYTHONIOENCODING"] = "utf-8"

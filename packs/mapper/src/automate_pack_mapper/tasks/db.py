@@ -294,7 +294,7 @@ def parse_dump(sql_text: str, database: str | None = None, dialect: str = "mysql
 # ---------------------------------------------------------------------------
 # Snapshot ao vivo (docker exec)
 # ---------------------------------------------------------------------------
-def _mysql_rows(ctx, sql: str, database=None) -> list[list[str]]:
+def _mysql_rows(ctx, sql: str, database=None, *, readonly: bool = False) -> list[list[str]]:
     entry = _entry_from(ctx, database)
     container = entry.get("container") or get_legacy(ctx.config, "db_container")
     database_name = _database_name(entry) if database is not None else get_legacy(ctx.config, "db_name")
@@ -303,11 +303,16 @@ def _mysql_rows(ctx, sql: str, database=None) -> list[list[str]]:
     user = os.environ.get(user_env, "root") if user_env else "root"
     password = os.environ.get(pass_env, "") if pass_env else ""
 
+    script = sql
+    if readonly:
+        base = str(sql).strip().rstrip(";")
+        script = f"START TRANSACTION READ ONLY; {base}; ROLLBACK;"
+
     cmd = ["docker", "exec"]
     if password:
         cmd.extend(["-e", f"MYSQL_PWD={password}"])
     cmd.append(str(container))
-    cmd.extend(["mysql", f"-u{user}", "-N", "-B", "-e", sql])
+    cmd.extend(["mysql", f"-u{user}", "-N", "-B", "-e", script])
     if database_name:
         cmd.append(str(database_name))
 
@@ -436,7 +441,7 @@ def snapshot_live_mysql(ctx, database=None) -> dict:
     }
 
 
-def _postgres_rows(ctx, sql: str, database=None) -> list[list[str]]:
+def _postgres_rows(ctx, sql: str, database=None, *, readonly: bool = False) -> list[list[str]]:
     entry = _entry_from(ctx, database)
     container = entry.get("container") or get_legacy(ctx.config, "db_container")
     database_name = _database_name(entry) if database is not None else get_legacy(ctx.config, "db_name")
@@ -446,6 +451,9 @@ def _postgres_rows(ctx, sql: str, database=None) -> list[list[str]]:
     password = os.environ.get(pass_env, "") if pass_env else ""
 
     cmd = ["docker", "exec"]
+    if readonly:
+        # Sessão do psql nasce em transação somente leitura (defesa extra ao AST).
+        cmd.extend(["-e", "PGOPTIONS=-c default_transaction_read_only=on"])
     if password:
         cmd.extend(["-e", f"PGPASSWORD={password}"])
     cmd.append(str(container))
@@ -464,13 +472,17 @@ def _postgres_rows(ctx, sql: str, database=None) -> list[list[str]]:
     return rows
 
 
-def _db_rows(ctx, sql: str, dialect: str, database=None) -> list[list[str]]:
+def _db_rows(ctx, sql: str, dialect: str, database=None, *, readonly: bool = False) -> list[list[str]]:
     """Executa a consulta no contêiner do banco, conforme o dialeto."""
     if dialect in ("mysql", "mariadb"):
+        if readonly:
+            return _mysql_rows(ctx, sql, database, readonly=True)
         if database is None:
             return _mysql_rows(ctx, sql)
         return _mysql_rows(ctx, sql, database)
     if dialect == "postgres":
+        if readonly:
+            return _postgres_rows(ctx, sql, database, readonly=True)
         if database is None:
             return _postgres_rows(ctx, sql)
         return _postgres_rows(ctx, sql, database)
@@ -1198,6 +1210,69 @@ def _validate_query_databases(ctx, statements, entry, dialect) -> str | None:
     return None
 
 
+# Nós que caracterizam escrita/DDL/execução (não podem aparecer numa consulta).
+_WRITE_NODE_NAMES = (
+    "Delete", "Update", "Insert", "Drop", "Alter", "Create", "Command", "Merge",
+    "TruncateTable", "Grant", "Revoke", "Set", "Use", "Transaction", "Commit",
+    "Rollback", "Copy", "LoadData", "Execute",
+)
+_WRITE_NODES = tuple(
+    node
+    for node in (getattr(exp, name, None) for name in _WRITE_NODE_NAMES)
+    if isinstance(node, type)
+) if exp is not None else ()
+
+# Funções com efeito colateral, leitura de arquivo, lock ou espera (DoS).
+_DANGEROUS_FUNCTIONS = frozenset(
+    {
+        "pg_read_file", "pg_read_binary_file", "pg_ls_dir", "pg_stat_file",
+        "pg_terminate_backend", "pg_cancel_backend", "pg_reload_conf",
+        "pg_rotate_logfile", "pg_switch_wal", "pg_create_restore_point",
+        "pg_sleep", "pg_sleep_for", "pg_sleep_until",
+        "lo_import", "lo_export", "lo_unlink", "lo_create", "lo_put",
+        "dblink", "dblink_exec", "dblink_connect", "dblink_connect_u",
+        "dblink_send_query",
+        "load_file", "sleep", "benchmark", "get_lock", "release_lock",
+        "sys_exec", "sys_eval",
+    }
+)
+
+# Comentários versionados do MySQL (`/*!50000 ... */`) são executados pelo
+# servidor, mas o sqlglot os trata como comentário comum.
+_EXEC_COMMENT_RE = re.compile(r"/\*!")
+_OUTFILE_RE = re.compile(r"\binto\s+(?:outfile|dumpfile)\b", re.IGNORECASE)
+
+
+def _function_name(node) -> str:
+    if isinstance(node, exp.Anonymous):
+        return str(node.name or "").lower()
+    if isinstance(node, exp.Func):
+        try:
+            return str(node.sql_name() or "").lower()
+        except Exception:  # noqa: BLE001 - dialetos exóticos
+            return type(node).__name__.lower()
+    return ""
+
+
+def _readonly_problem(text: str, statements) -> str | None:
+    """Motivo pelo qual a consulta não é somente leitura (``None`` se for)."""
+    if _EXEC_COMMENT_RE.search(text):
+        return "comentários executáveis (/*!) não são permitidos em db:query"
+    if _OUTFILE_RE.search(text):
+        return "INTO OUTFILE/DUMPFILE não é permitido em db:query"
+    for stmt in statements:
+        for node in stmt.walk():
+            if _WRITE_NODES and isinstance(node, _WRITE_NODES):
+                return (
+                    "db:query aceita apenas consultas somente leitura "
+                    f"(encontrado: {type(node).__name__})"
+                )
+            name = _function_name(node)
+            if name and name in _DANGEROUS_FUNCTIONS:
+                return f"função não permitida em db:query: {name}"
+    return None
+
+
 def handle_query(ctx, params):
     missing = _missing_sqlglot("db:query")
     if missing:
@@ -1233,6 +1308,10 @@ def handle_query(ctx, params):
             status="denied",
         )
 
+    problem = _readonly_problem(str(sql), statements)
+    if problem:
+        return TaskResult(False, problem, exit_code=3, status="denied")
+
     if dialect not in LIVE_DIALECTS:
         return TaskResult(
             False,
@@ -1264,7 +1343,7 @@ def handle_query(ctx, params):
             if (db_store.is_multi(config) or params.get("database"))
             else None
         )
-        rows = _db_rows(ctx, query, dialect, rows_entry)
+        rows = _db_rows(ctx, query, dialect, rows_entry, readonly=True)
     except Exception as exc:  # noqa: BLE001
         return TaskResult(False, "falha ao executar a consulta", details=str(exc), exit_code=2)
 
