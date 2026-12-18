@@ -94,6 +94,29 @@ O output continua dentro do bloco mesmo com `--json` ou `--raw` no CLI.
   `playwright.output_dir` no config tem precedência.
 - `--filename=<arquivo>` explícito continua sendo resolvido no diretório atual.
 
+## Política MCP (opcional)
+
+Quando o MCP está configurado, a política global (`mcp`) classifica o
+`/playwright` pelo **comando efetivo** — mesmo quando ele vem depois de `run`
+ou de opções globais (`-s`, `--session`, `--config`):
+
+- `read` (executa direto): `list`, `snapshot`, `find`, `console`, `requests`,
+  `route-list`, `tab-list`, `config-print`, `doctor`, `version`, `commands`,
+  `help-command`. Se houver `--filename`, o comando vira `write` (grava arquivo).
+- `denied` (nunca executa): `request`, `request-headers`, `request-body`,
+  `response-headers`, `response-body`, `cookie-list`, `cookie-get`,
+  `localstorage-list`, `localstorage-get`, `sessionstorage-list`,
+  `sessionstorage-get`, `state-save`, `state-load`, `run-code`.
+- `destructive` (exige `mcp.allow_destructive`): `eval`, `delete-data`,
+  `close-all`, `kill-all`, `install`, `install-browser`, `cookie-set`,
+  `cookie-delete`, `cookie-clear`, `localstorage-set/delete/clear`,
+  `sessionstorage-set/delete/clear`, `route`, `unroute`, `network-state-set`.
+- Demais comandos (`open`, `goto`, `click`, `fill`, `screenshot`…) são `write`.
+
+Exemplos: `/playwright run eval "1+1"` é `destructive` e
+`/playwright run cookie-list` é `denied` — o prefixo `run` não esconde o
+comando. Para liberar algo, use `mcp.commands` no `automate.json`.
+
 ## Configuração
 
 Seção `playwright` opcional no `automate.json`/`automate.local.json`:

@@ -42,6 +42,23 @@ trace/vídeo. O motor é o `playwright-cli` (npm), encapsulado pelo `/playwright
   Auto-Mate).
 - O `cwd` atual é o workspace: rode do diretório do projeto.
 
+## Política (MCP opcional)
+
+No CLI os comandos rodam direto (com a aprovação de escrita da skill). Com MCP
+configurado, a política `mcp` classifica pelo comando efetivo, inclusive após
+`run` ou opções globais (`-s`, `--session`, `--config`):
+
+- `read`: `list`, `snapshot`, `find`, `console`, `requests`, `route-list`,
+  `tab-list`, `doctor`, `version`, `commands`, `help-command` (com
+  `--filename` viram `write`).
+- `denied`: `request*`, `response-*`, `cookie-list/get`, `localstorage-list/get`,
+  `sessionstorage-list/get`, `state-save`, `state-load`, `run-code`.
+- `destructive`: `eval`, `delete-data`, `close-all`, `kill-all`, `install`,
+  `install-browser`, mutações de cookies/storage e de rede (`route`, `unroute`).
+
+Se um comando for negado, não tente contornar com `run`: peça ao usuário para
+liberar em `mcp.commands` ou execute o fluxo pelo CLI com aprovação.
+
 ## Resultado
 
 O retorno vem em bloco `automate-result` (`details:` tem a saída do

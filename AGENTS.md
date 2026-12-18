@@ -16,6 +16,10 @@ pelo workspace uv.
 - `packs/mapper/skills/automate-mapper/` — skill do pack `/mapper`
 - `packs/brain/skills/automate-brain/` — skill do pack `/brain`
 - `packs/playwright/skills/automate-playwright/` — skill do pack `/playwright`
+- `packs/rag/skills/automate-rag/` — skill do pack `/rag`
+
+Skills extras precisam do prefixo `automate-` (validado em `automate.plugins.schema`)
+para serem removidas junto com o pack.
 
 ## Contrato
 

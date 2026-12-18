@@ -1,5 +1,7 @@
 # Mapper → Mapper — enxugamento de escopo e promoção do MCP a núcleo
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: **concluído** (M0–M6)
 Branch: `feat/mapper-split`
 Substitui: parte de `docs/plano-mapper-pack.md` (F4/F5) no que toca ao escopo do pack

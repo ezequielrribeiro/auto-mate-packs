@@ -20,8 +20,12 @@ Código derivado de [`local-rag-system`](https://github.com/ezequielrribeiro/loc
 <state_dir>/workspace/rag/sources/<fonte>/data/
   raw/          # cópias dos documentos importados
   processed/    # Markdown convertido e chunkado
-  vector_db/    # índice híbrido
+  vector_db/    # índice híbrido (chunks.json, embeddings.npy, metadata.json)
 ```
+
+O índice é persistido em **JSON** (`chunks.json`), sem `pickle`; o corpus
+tokenizado do BM25 é derivado dos chunks ao carregar. Índices antigos (com
+`chunks.pkl`) são tratados como ausentes e pedem `/rag ingest --full`.
 
 `<state_dir>` é `%LOCALAPPDATA%\automate` por padrão (`AUTOMATE_HOME` troca).
 
@@ -29,21 +33,25 @@ Código derivado de [`local-rag-system`](https://github.com/ezequielrribeiro/loc
 
 ```text
 /rag list [--check]
-/rag import --path <caminho> [--source <fonte>] [--kind manuals|tickets|wiki]
+/rag import --path <caminho> [--source <fonte>] [--kind manuals|tickets|wiki] [--sync]
 /rag ingest [--source <fonte>] [--full]
 /rag search --query <texto> [--source <fonte>] [--top-k <n>]
             [--doc-type auto|user|tech|support] [--json] [--clipboard]
-/rag reset [--source <fonte>] [--yes]
+/rag reset [--source <fonte>] [--yes] [--purge-raw]
 ```
 
 - `import` copia para `raw/<doc_type>/<prefix>/<kind>`; tickets JSON viram
-  Markdown. Formatos aceitos: `.md` e `.pdf`.
+  Markdown. Formatos aceitos: `.md` e `.pdf`. `--sync` remove do destino o que
+  não existe mais na origem. Anexos de tickets só são copiados se forem
+  caminhos relativos dentro da pasta de origem (caminhos absolutos e `..` são
+  ignorados).
 - `ingest` é incremental por hash; `--full` refaz. `list`/`reset` funcionam sem
-  as dependências do motor.
+  as dependências do motor. `list`/`search` não criam diretórios.
 - `search` usa BM25 + embeddings com RRF e roteamento por domínio. Sem `--json`,
   imprime só o bloco `automate-result` com os trechos renderizados; `--json`
   imprime JSON puro; `--clipboard` copia o bloco.
-- `reset --yes` remove índice e `processed`; **não** apaga `raw`.
+- `reset --yes` remove índice e `processed`; **não** apaga `raw` — com
+  `--purge-raw` remove também os documentos de `raw`.
 
 ## Configuração
 

@@ -83,9 +83,13 @@ O agente publica no clipboard um fence `automate` com um comando por linha:
 
 ````text
 ```automate
-/mapper code:brief --table tb_veiculos
-/mapper code:read --file app/models/veiculo.php
+/mapper run code:brief --table tb_veiculos
+/mapper run code:read --file app/models/veiculo.php
 ```
 ````
 
 O watcher executa cada comando do bloco e grava o desfecho no log da instância.
+Cada linha passa pela mesma política global do MCP (`read` direto; `write` só
+com `watcher.allow_write`; `destructive` com `watcher.allow_write` **e**
+`watcher.allow_destructive`; `denied` nunca). Se o redact falhar, a saída é
+omitida em vez de devolvida crua.

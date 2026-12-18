@@ -1,5 +1,7 @@
 # Watcher — plugin genérico de observação (clipboard e pasta)
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: **implementado** (W0–W5; `pytest tests -q` verde com 533 testes em 2026-11-30)
 Relacionado: `docs/plano-mapper.md` (seção 3.2: `watch:clip`/`watch:downloads` → plugin
 `watcher` genérico)

@@ -1,5 +1,7 @@
 # /brain — handoff de sessão e notas de conhecimento
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: **implementado** (B1–B4; decisões valem como contrato)
 Relacionado: `docs/plano-mapper-evolucao.md` (§F4) e `docs/plano-packs.md` (§3,
 contrato de packs)

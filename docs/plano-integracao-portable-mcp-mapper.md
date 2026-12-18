@@ -1,5 +1,7 @@
 # Plano — integração do Auto-Mate portátil via MCP + `/mapper`
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 **Status:** aprovado e implementado na v0.2.0 (2026-12-01). O código foi
 alterado no repositório e a distribuição testada em
 `C:\projetos\automate-0.2.0-portable`. Este documento fica como registro do

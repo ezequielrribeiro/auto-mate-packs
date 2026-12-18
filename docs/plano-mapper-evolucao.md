@@ -1,5 +1,7 @@
 # Mapper → evolução do `/mapper` (referência: Trail-Code)
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: **implementado (F0–F6)**
 Branch: `main` (implementação desenvolvida a partir de `dev@063766d`)
 Baseline: `dev@77cd3c5` (análise feita com o mapa em `main@524f5d7`)

@@ -1,5 +1,7 @@
 # /rag — RAG local de documentos
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: **implementado** (motor in-process; testes sem rede com embedder fake).
 
 ## Objetivo

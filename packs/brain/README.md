@@ -50,6 +50,9 @@ privado, porque as notas ficam versionadas.
 Projeto efetivo: `--project` → `BRAIN_PROJECT` → `.automate.json` mais próximo
 → projeto cujo `repo_path` contém o cwd → `default` → slug do cwd.
 
+`note new --body-file` só lê arquivos dentro do diretório atual ou do store do
+brain (com `realpath`) e até 1 MiB; fora dessas raízes o comando recusa.
+
 ## Configuração
 
 Seção opcional `brain` no `automate.json`; o overlay local guarda os dados da

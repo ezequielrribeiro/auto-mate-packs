@@ -11,7 +11,7 @@ declara `platform: win32` e move janelas entre desktops virtuais pelo
 ## Store
 
 ```text
-<state_dir>/desktop/
+<state_dir>/workspace/desktop/
   tasks.json                     # tasks iniciadas/retomadas
   bin/VirtualDesktop11.exe       # binário do desktop virtual
 ```

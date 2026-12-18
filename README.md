@@ -36,7 +36,7 @@ O instalador baixa o `release.json` deste repositório e instala os `.matepack`
 com `auto-mate /pack install`. Para instalar manualmente:
 
 ```text
-auto-mate /pack install --ref mapper-0.3.1.matepack
+auto-mate /pack install --ref <pack>-<versão>.matepack
 auto-mate /pack list
 auto-mate /pack doctor
 ```
@@ -67,8 +67,8 @@ declara `core_api` e a lista de packs; o núcleo aponta para ele em
 
 ```text
 dist/
-  brain-0.1.0.matepack
-  mapper-0.2.0.matepack
+  brain-<versão>.matepack
+  mapper-<versão>.matepack
   release.json
   SHA256SUMS
 ```

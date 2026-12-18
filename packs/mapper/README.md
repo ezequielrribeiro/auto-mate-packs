@@ -140,6 +140,24 @@ preservado sem chute. O `graph.sqlite` e as visões (`code:brief`, `code:recall`
 `audit:*`, `graph:viz`) identificam a tabela por `(banco, tabela)` e aceitam
 `--database`/`banco.tabela`.
 
+### `db:query` somente leitura
+
+`db:query` só aceita `SELECT`/`SHOW`/`DESCRIBE`/`EXPLAIN` e reforça a leitura:
+roda em transação `READ ONLY` (MySQL e PostgreSQL), recusa comentários
+executáveis `/*!...*/` do MySQL, DML/DDL escondidos em CTE (ex.:
+`WITH d AS (DELETE ... RETURNING *) SELECT ...`) e funções de arquivo/lock/espera
+(`pg_read_file`, `lo_import`, `LOAD_FILE`, `SLEEP`, `dblink*`…). `--limit N`
+(padrão 50) limita o resultado quando a consulta não tem `LIMIT`.
+
+### Segurança de caminhos e flags
+
+- `code:read`, `code:outline`, `context:pack` e `code:search --path` resolvem
+  symlinks (`realpath`) e recusam caminhos fora de `allowed_roots` (repo,
+  workspace e `policy.allowed_roots`).
+- Em `code:search`, o `--pattern` vem depois de `--`: um padrão iniciado por `-`
+  é literal, nunca flag do ripgrep.
+- Em `code:blast`, `--base` precisa ser uma ref git e não pode começar por `-`.
+
 ### config --set / --get
 
 `--set` aceita **uma** atribuição por chamada (`chave=valor`) ou um objeto JSON
@@ -161,15 +179,21 @@ O valor passa por JSON quando possível (`true`, `3`, `[".go"]` viram tipos;
 atualizado. YAML legado é somente leitura. `--json` imprime JSON puro; sem ele,
 linhas `config:`/`set:`/`key:`.
 
+Em comandos de **leitura** (`config --get`, `config`, `projects`), `--config` só
+é aceito para a config do Auto-Mate ou arquivos dentro do diretório atual, do
+state dir ou da raiz do plugin; fora disso o comando responde `denied`
+(`--config fora das raízes permitidas para leitura`). Na escrita (`--set`,
+`install`) e nas tarefas (`run`), `--config` continua livre.
+
 `legacy.repo_path` e o workspace do projeto são **sempre** permitidos por
 `allowed_roots`; raízes extras continuam em `policy.allowed_roots`.
 
 ## Fluxo com agente
 
 ```text
-/mapper code:brief --table tb_veiculos
-/mapper code:brief --table financeiro.tb_titulos
-/mapper code:search --pattern "function salvar_veiculo"
-/mapper code:read --file app/models/veiculo.php
-/mapper knowledge:verify --json
+/mapper run code:brief --table tb_veiculos
+/mapper run code:brief --table financeiro.tb_titulos
+/mapper run code:search --pattern "function salvar_veiculo"
+/mapper run code:read --file app/models/veiculo.php
+/mapper run knowledge:verify --json
 ```

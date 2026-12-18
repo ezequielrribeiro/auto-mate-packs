@@ -76,7 +76,9 @@ mapeados (nesse caso ele retorna erro de ambiguidade).
 - `status: denied|error|failure|unavailable` no bloco explica a falha; exit code
   diferente de 0 não é problema de transporte.
 - Parâmetros são as flags CLI (`--kebab-case`); `--project` e `--config` valem
-  para todas as tarefas.
+  para todas as tarefas. Em comandos de leitura (`config --get`, `config`,
+  `projects`), `--config` só é aceito dentro do cwd, do state dir, da raiz do
+  plugin ou para a config do Auto-Mate.
 
 ## Regras
 
@@ -88,7 +90,11 @@ mapeados (nesse caso ele retorna erro de ambiguidade).
   `/mapper install`, `/mapper prepare`, `/mapper hooks install`,
   `audit:removal`, `graph:viz` e comandos de outros packs que escrevem arquivos.
 - Não edite `knowledge/`; regenere com `code:skeleton`/`db:snapshot`/`db:links`.
-- `db:query` é somente leitura.
+- `db:query` é somente leitura: só `SELECT`/`SHOW`/`DESCRIBE`/`EXPLAIN`, em
+  transação `READ ONLY`; recusa `/*!...*/`, DML/DDL em CTE e funções de
+  arquivo/lock/espera (`pg_read_file`, `LOAD_FILE`, `SLEEP`…).
+- Em `code:search`, `--pattern` iniciado por `-` é literal (use `--glob` para
+  filtros); em `code:blast`, `--base` não pode começar por `-`.
 - O mapper não altera arquivos; para aplicar patch, o usuário usa `git apply` ou
   uma task do `/dev run`.
 - Se `sqlglot` estiver ausente, `db:*` fica indisponível; `code:*` continua

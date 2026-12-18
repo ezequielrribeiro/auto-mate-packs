@@ -1,5 +1,7 @@
 # Harness como pack — plano de promoção ao contrato dos packs
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 Status: F0–F5 concluídos
 Branch: `feat/harness-split`
 Substitui: decisão **D1** de `docs/plano-packs.md` (§8)

@@ -1,5 +1,7 @@
 # Plano — Agrupamento de plugins em packs
 
+> **Documento hist?rico (planejamento).** Pode citar comandos, flags e caminhos antigos; a refer?ncia atual s?o os READMEs dos packs, `auto-mate-packs/README.md` e as skills.
+
 **Status:** W0–W6 concluídas (26/11/2026; packaging adiado por decisão do dono)
 **Objetivo:** reduzir os 22 comandos individuais a ~7 packs de domínio, eliminar
 duplicação e tornar o CLI portátil (deps opcionais por pack, sem caminho absoluto,
