@@ -47,11 +47,11 @@ def run(pack, parsed):
             continue
 
         if action == "start":
-            command = f'docker compose -f "{compose_file}" up --build -d'
+            argv = ["docker", "compose", "-f", compose_file, "up", "--build", "-d"]
         else:
-            command = f'docker compose -f "{compose_file}" down -v'
+            argv = ["docker", "compose", "-f", compose_file, "down", "-v"]
 
-        if _run_compose(command):
+        if _run_compose(argv):
             verb = "iniciado" if action == "start" else "encerrado"
             print(f"[OK] Ambiente '{env}' {verb}")
             ok.append(env)
@@ -61,12 +61,22 @@ def run(pack, parsed):
     return (len(failed) == 0), {"ok": ok, "failed": failed}
 
 
-def _run_compose(command: str) -> bool:
-    """No Windows mantém a janela do PowerShell; fora dele executa e captura."""
-    if sys.platform == "win32":
-        return ps_launch(command)
+def _ps_quote(value) -> str:
+    """Literal single-quoted do PowerShell (``'`` vira ``''``)."""
+    return "'" + str(value).replace("'", "''") + "'"
 
-    result = run_capture(command, shell=True)
+
+def _run_compose(argv: list[str]) -> bool:
+    """No Windows mantém a janela do PowerShell; fora dele executa e captura.
+
+    Sem ``shell=True``: o caminho do compose vem da config e nunca é
+    interpretado por cmd/sh.
+    """
+    if sys.platform == "win32":
+        script = "& " + " ".join(_ps_quote(item) for item in argv)
+        return ps_launch(script)
+
+    result = run_capture(argv)
     output = combine_output(result)
     if output:
         print(escape(output))
@@ -159,7 +169,7 @@ def _list_environments(environments, only_running=False):
 def _get_containers(compose_file):
     try:
         result = run_capture(
-            f'docker compose -f "{compose_file}" ps --format json', shell=True
+            ["docker", "compose", "-f", compose_file, "ps", "--format", "json"]
         )
 
         output = result.stdout.strip()

@@ -129,9 +129,14 @@ def _list_workspaces(workspaces):
         print(f"  - {name} ({len(apps)} aplicações)")
 
 
+def _ps_term(app) -> str:
+    """Trecho seguro para string single-quoted do PowerShell."""
+    return app.lower().replace(".exe", "").replace("'", "''")
+
+
 def _get_window_pid(app, timeout=5):
     start = time.time()
-    term = app.lower().replace(".exe", "")
+    term = _ps_term(app)
     while time.time() - start < timeout:
         try:
             result = run_capture(
@@ -160,7 +165,7 @@ def _get_window_pid(app, timeout=5):
 
 def _get_window_pid_fallback(app, timeout=6):
     start = time.time()
-    term = app.lower().replace(".exe", "")
+    term = _ps_term(app)
     while time.time() - start < timeout:
         try:
             result = run_capture(
@@ -288,16 +293,38 @@ def _build_command_line(app_command, raw_params=""):
     return base_cmd
 
 
+def _split_params(raw_params: str) -> list[str]:
+    """Quebra ``--params`` em tokens (sem passar por shell)."""
+    import shlex
+
+    text = (raw_params or "").strip()
+    if not text:
+        return []
+    try:
+        tokens = shlex.split(text, posix=(os.name != "nt"))
+    except ValueError:
+        tokens = text.split()
+    if os.name == "nt":
+        # posix=False preserva as aspas em volta do token; remove-as.
+        cleaned = []
+        for token in tokens:
+            if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
+                token = token[1:-1]
+            cleaned.append(token)
+        tokens = cleaned
+    return tokens
+
+
 def _spawn_app(app_command, params_str=""):
     raw_params = ""
     if isinstance(params_str, str) and params_str.strip():
         raw_params = _decode_params_block(params_str)
 
-    if raw_params:
-        full_command = _build_command_line(app_command, raw_params)
-        return subprocess.Popen(full_command, shell=True)
-
     command = _as_command_list(app_command)
+    if raw_params:
+        # Lista de argumentos, sem shell: metacaracteres de --params são texto.
+        command = [*command, *_split_params(raw_params)]
+
     if _needs_cmd_wrapper(command):
         command = ["cmd", "/c", *command]
 

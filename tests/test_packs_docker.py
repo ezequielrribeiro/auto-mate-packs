@@ -133,3 +133,47 @@ def test_docker_logs_rejects_positional_container(executor):
     assert ok is False
     assert data["kind"] == "unexpected_argument"
     assert data["argument"] == "php-5"
+
+def test_run_compose_quotes_powershell_arguments(monkeypatch):
+    from automate_pack_docker.handlers import env
+
+    captured = {}
+
+    def fake_ps(command, **kwargs):
+        captured["command"] = command
+        return True
+
+    monkeypatch.setattr(env.sys, "platform", "win32")
+    monkeypatch.setattr(env, "ps_launch", fake_ps)
+
+    compose = "C:/a b/x' & calc & '.yml"
+    argv = ["docker", "compose", "-f", compose, "up", "--build", "-d"]
+    assert env._run_compose(argv) is True
+
+    script = captured["command"]
+    assert script.startswith("& 'docker' 'compose'")
+    assert "'C:/a b/x'' & calc & ''.yml'" in script
+
+
+def test_get_containers_uses_argv_without_shell(monkeypatch):
+    from types import SimpleNamespace
+
+    from automate_pack_docker.handlers import env
+
+    seen = {}
+
+    def fake_run(argv, **kwargs):
+        seen["argv"] = argv
+        seen["kwargs"] = kwargs
+        return SimpleNamespace(
+            stdout='{"Name":"c1","State":"running"}\n', stderr="", returncode=0
+        )
+
+    monkeypatch.setattr(env, "run_capture", fake_run)
+
+    got = env._get_containers("C:/x/compose.yml")
+
+    assert got == [{"name": "c1", "state": "running"}]
+    assert isinstance(seen["argv"], list)
+    assert seen["argv"][:4] == ["docker", "compose", "-f", "C:/x/compose.yml"]
+    assert "shell" not in seen["kwargs"]

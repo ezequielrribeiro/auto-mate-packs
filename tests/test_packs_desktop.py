@@ -135,3 +135,30 @@ def test_metrics_missing_file_reports_error(executor, tmp_path):
 
     assert ok is False
     assert "arquivo não encontrado" in data["error"]
+
+def test_spawn_app_does_not_use_shell(monkeypatch):
+    from automate_pack_desktop.handlers import apps
+
+    seen = {}
+
+    def fake_popen(argv, **kwargs):
+        seen["argv"] = argv
+        seen["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(apps.subprocess, "Popen", fake_popen)
+
+    apps._spawn_app("notepad", '--flag "um dois" & calc')
+
+    argv = seen["argv"]
+    assert isinstance(argv, list)
+    assert argv[0] == "notepad"
+    assert "um dois" in argv
+    assert "&" in argv and "calc" in argv
+    assert "shell" not in seen["kwargs"]
+
+
+def test_ps_term_escapes_single_quote():
+    from automate_pack_desktop.handlers import apps
+
+    assert apps._ps_term("C:/a'b/App.EXE") == "c:/a''b/app"
