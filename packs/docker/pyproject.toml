@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "automate-pack-docker"
-version = "0.1.1"
+version = "0.1.2"
 description = "Ambientes e contÃªineres Docker"
 requires-python = ">=3.10"
 dependencies = []

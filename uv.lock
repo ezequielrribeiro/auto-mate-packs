@@ -174,7 +174,7 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "automate-pack-brain"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "packs/brain" }
 dependencies = [
     { name = "automate" },
@@ -185,7 +185,7 @@ requires-dist = [{ name = "automate", editable = "../auto-mate" }]
 
 [[package]]
 name = "automate-pack-desktop"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "packs/desktop" }
 
 [[package]]
@@ -195,12 +195,12 @@ source = { editable = "packs/dev" }
 
 [[package]]
 name = "automate-pack-docker"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "packs/docker" }
 
 [[package]]
 name = "automate-pack-mapper"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "packs/mapper" }
 dependencies = [
     { name = "pyperclip" },
@@ -220,7 +220,7 @@ source = { editable = "packs/playwright" }
 
 [[package]]
 name = "automate-pack-rag"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "packs/rag" }
 dependencies = [
     { name = "langchain-text-splitters", version = "1.1.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
@@ -244,7 +244,7 @@ requires-dist = [
 
 [[package]]
 name = "automate-pack-watcher"
-version = "0.1.3"
+version = "0.1.4"
 source = { editable = "packs/watcher" }
 dependencies = [
     { name = "pyperclip" },
