@@ -83,16 +83,30 @@ def test_save_load_and_validate(tmp_path, fake_embedder):
     assert loaded.hybrid_search("login")
 
 
-def test_corrupt_pickle_invalidates_index(tmp_path, fake_embedder):
+def test_corrupt_chunks_json_invalidates_index(tmp_path, fake_embedder):
     store = HybridVectorStore(embedder=fake_embedder)
     store.add_documents([_chunk("manual", "user")])
     db = tmp_path / "db"
     store.save(str(db))
-    (db / "chunks.pkl").write_bytes(b"lixo")
+    assert (db / "chunks.json").is_file()
+    assert not (db / "chunks.pkl").exists()
+    (db / "chunks.json").write_bytes(b"lixo")
 
     assert HybridVectorStore.validate(str(db)) is False
     assert not HybridVectorStore(embedder=fake_embedder).load(str(db))
     assert HybridVectorStore.validate(str(tmp_path / "ausente")) is False
+
+
+def test_legacy_pickle_file_is_not_deserialized(tmp_path, fake_embedder):
+    store = HybridVectorStore(embedder=fake_embedder)
+    store.add_documents([_chunk("manual", "user")])
+    db = tmp_path / "db"
+    store.save(str(db))
+    (db / "chunks.json").unlink()
+    (db / "chunks.pkl").write_bytes(b"lixo")
+
+    assert HybridVectorStore.validate(str(db)) is False
+    assert not HybridVectorStore(embedder=fake_embedder).load(str(db))
 
 
 def test_model_and_dim_mismatch_invalidate_index(tmp_path, fake_embedder):

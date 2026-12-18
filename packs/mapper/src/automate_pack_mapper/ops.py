@@ -76,7 +76,54 @@ def ensure_config(config_path_arg: str | None = None, force: bool = False) -> st
     return str(write_default_config(PLUGIN_ROOT, force=force))
 
 
+def _allowed_read_roots() -> list[str]:
+    roots: list[str] = []
+    try:
+        roots.append(os.path.abspath(os.getcwd()))
+    except OSError:
+        pass
+    try:
+        roots.append(os.path.abspath(str(paths.state_dir())))
+    except Exception:  # noqa: BLE001 - state dir opcional
+        pass
+    roots.append(os.path.abspath(str(PLUGIN_ROOT)))
+    return list(dict.fromkeys(roots))
+
+
+def _ensure_read_config_path(config_path_arg: str | None) -> None:
+    """``--config`` em comandos de leitura: só a config do Auto-Mate ou
+    arquivos dentro do diretório atual/state dir/raiz do plugin.
+
+    Evita usar ``/mapper config --config <qualquer JSON/YAML> --get <chave>``
+    (comando ``read``) para ler credenciais de outros programas.
+    """
+    if not config_path_arg:
+        return
+    from automate_pack_mapper.core.config import ConfigError, _is_root_config
+
+    path = os.path.abspath(os.path.expanduser(str(config_path_arg)))
+    try:
+        if _is_root_config(path):
+            return
+    except Exception:  # noqa: BLE001 - config raiz é opcional
+        pass
+    real = os.path.realpath(path)
+    for root in _allowed_read_roots():
+        root_real = os.path.realpath(root)
+        try:
+            if os.path.commonpath([real, root_real]) == root_real:
+                return
+        except ValueError:
+            continue
+    raise ConfigError(
+        f"--config fora das raízes permitidas para leitura: {config_path_arg} "
+        "(use um caminho dentro do diretório atual, do state dir ou a config "
+        "do Auto-Mate)"
+    )
+
+
 def config_info(config_path_arg: str | None = None, project: str | None = None) -> dict:
+    _ensure_read_config_path(config_path_arg)
     workspace = paths.pack_state_dir("mapper")
     info = {
         "plugin": str(PLUGIN_ROOT),
@@ -405,6 +452,7 @@ def read_config_value(
     """``config --get``: valor de um caminho pontuado na config efetiva."""
     from automate_pack_mapper.core.config import get_value, load_config
 
+    _ensure_read_config_path(config_path_arg)
     config = load_config(config_path_arg, project)
     return {"key": key, "value": get_value(config, key)}
 
@@ -613,8 +661,12 @@ def prepare(
 # ---------------------------------------------------------------------------
 def projects(config_path_arg: str | None = None) -> TaskResult:
     """Lista os projetos da seção ``mapper.projects`` (ou a seção plana)."""
-    from automate_pack_mapper.core.config import project_overview
+    from automate_pack_mapper.core.config import ConfigError, project_overview
 
+    try:
+        _ensure_read_config_path(config_path_arg)
+    except ConfigError as exc:
+        return TaskResult(False, str(exc), exit_code=3, status="denied")
     path = config_path_arg or resolve_config(config_path_arg)
     try:
         overview = project_overview(path)

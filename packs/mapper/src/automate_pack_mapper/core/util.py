@@ -62,12 +62,14 @@ def allowed_roots(ctx) -> list[str]:
 
 
 def is_within(path: str, roots: list[str]) -> bool:
-    path = os.path.abspath(path)
+    # realpath: symlinks/junctions dentro do repo não podem escapar das raízes.
+    real = os.path.realpath(os.path.abspath(path))
     for root in roots:
         try:
-            if os.path.commonpath([path, root]) == root:
+            root_real = os.path.realpath(os.path.abspath(root))
+            if os.path.commonpath([real, root_real]) == root_real:
                 return True
-        except ValueError:
+        except (ValueError, OSError):
             continue
     return False
 
@@ -88,7 +90,7 @@ def ensure_allowed(ctx, path: str) -> str:
     resolved = resolve_path(ctx, path)
     if not is_within(resolved, allowed_roots(ctx)):
         raise PermissionError(f"caminho fora das raízes permitidas: {path}")
-    return resolved
+    return os.path.realpath(resolved)
 
 
 def as_list(value) -> list:

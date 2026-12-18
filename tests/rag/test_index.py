@@ -69,8 +69,8 @@ def test_full_incremental_noop_remove_and_status(source):
 def test_corrupt_index_forces_full_recovery(source):
     _manual(source)
     index.ingest(source)
-    with open(os.path.join(source.vector_db_dir, "chunks.pkl"), "wb") as fh:
-        fh.write(b"lixo")
+    with open(os.path.join(source.vector_db_dir, "chunks.json"), "w", encoding="utf-8") as fh:
+        fh.write("lixo")
 
     recovered = index.ingest(source)
     assert recovered.mode == "full"
@@ -97,7 +97,7 @@ def test_reset_keeps_raw(source):
     assert path and os.path.isfile(path)
     assert not source.has_index
     assert not os.path.isfile(
-        os.path.join(source.vector_db_dir, "chunks.pkl")
+        os.path.join(source.vector_db_dir, "chunks.json")
     )
     assert not os.path.isdir(source.processed_dir)
     assert removed

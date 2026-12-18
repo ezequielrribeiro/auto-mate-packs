@@ -166,25 +166,39 @@ def _copy_ticket_attachments(
 ) -> tuple[list[str], int]:
     files: list[str] = []
     missing = 0
+    base_real = os.path.realpath(base)
     for ticket in tickets:
         for attachment in ticket.get("anexos") or []:
-            if not isinstance(attachment, str):
+            if not isinstance(attachment, str) or not attachment.strip():
                 continue
-            candidate = (
-                attachment
-                if os.path.isabs(attachment)
-                else os.path.join(base, attachment)
-            )
-            if not os.path.isfile(candidate):
+            # Anexo só pode ser relativo e ficar dentro do diretório base:
+            # caminhos absolutos ou `../` não copiam arquivos de fora.
+            if os.path.isabs(attachment):
+                missing += 1
+                continue
+            candidate = os.path.join(base, attachment)
+            candidate_real = os.path.realpath(candidate)
+            try:
+                inside = (
+                    os.path.commonpath([candidate_real, base_real]) == base_real
+                )
+            except ValueError:
+                inside = False
+            if not inside:
+                missing += 1
+                continue
+            if not os.path.isfile(candidate_real):
                 missing += 1
                 continue
             if (
-                os.path.splitext(candidate)[1].lower()
+                os.path.splitext(candidate_real)[1].lower()
                 not in TICKET_ATTACHMENT_EXTENSIONS
             ):
                 continue
-            target = os.path.join(dst, "anexos", os.path.basename(candidate))
-            _copy_file(candidate, target)
+            target = os.path.join(
+                dst, "anexos", os.path.basename(candidate_real)
+            )
+            _copy_file(candidate_real, target)
             files.append(target)
     return files, missing
 

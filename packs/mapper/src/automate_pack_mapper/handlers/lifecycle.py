@@ -99,7 +99,10 @@ def config(pack, args):
             print(f"value: {json.dumps(payload['value'], ensure_ascii=False)}")
         return True, payload
 
-    info = ops.config_info(config_path_arg, project)
+    try:
+        info = ops.config_info(config_path_arg, project)
+    except ConfigError as exc:
+        return _fail(str(exc), as_json)
     if as_json:
         print(json.dumps(info, ensure_ascii=False))
     else:

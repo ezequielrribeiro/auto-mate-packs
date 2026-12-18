@@ -162,3 +162,30 @@ def test_ps_term_escapes_single_quote():
     from automate_pack_desktop.handlers import apps
 
     assert apps._ps_term("C:/a'b/App.EXE") == "c:/a''b/app"
+
+def test_task_list_reports_corrupt_storage(tmp_path, monkeypatch):
+    from automate.packs.args import Args
+    from automate_pack_desktop.handlers import task as task_handler
+    from automate_pack_desktop.tasks import storage
+
+    db = tmp_path / "tasks.json"
+    db.write_text("{quebrado", encoding="utf-8")
+    monkeypatch.setattr(storage, "DB_PATH", db)
+
+    ok, data = task_handler.run(None, Args("list", {}, []))
+
+    assert ok is False
+    assert "tasks.json" in data["error"] or "ler" in data["error"]
+
+
+def test_storage_append_event_cria_events_ausente(tmp_path, monkeypatch):
+    from automate_pack_desktop.tasks import storage
+
+    db = tmp_path / "tasks.json"
+    db.write_text(json.dumps({"T-1": {"codigo": "T-1"}}), encoding="utf-8")
+    monkeypatch.setattr(storage, "DB_PATH", db)
+
+    storage.append_event("T-1", {"type": "started", "at": "agora"})
+
+    saved = json.loads(db.read_text(encoding="utf-8"))
+    assert saved["T-1"]["events"] == [{"type": "started", "at": "agora"}]

@@ -56,14 +56,37 @@ def _suggest_touches(pack, title: str) -> list[str]:
     return notes.normalize_touches(found)
 
 
-def _read_body_file(parsed) -> tuple[str | None, str | None]:
+MAX_BODY_FILE_BYTES = 1_048_576  # 1 MiB
+
+
+def _body_roots(ctx) -> list[Path]:
+    roots = [Path.cwd().resolve()]
+    store = getattr(ctx, "store", None)
+    root = getattr(store, "root", None)
+    if root:
+        roots.append(Path(root).resolve())
+    return roots
+
+
+def _read_body_file(parsed, ctx=None) -> tuple[str | None, str | None]:
     raw = parsed.get("body_file")
     if not raw:
         return "", None
-    path = Path(config.resolve(raw, str(Path.cwd())))
+    path = Path(config.resolve(raw, str(Path.cwd()))).resolve()
+    roots = _body_roots(ctx)
+    if not any(path == root or root in path.parents for root in roots):
+        return None, (
+            f"arquivo fora das raízes permitidas ({raw}): use um caminho dentro "
+            "do diretório atual ou do store do brain"
+        )
     if not path.is_file():
         return None, f"arquivo não encontrado: {path}"
     try:
+        if path.stat().st_size > MAX_BODY_FILE_BYTES:
+            return None, (
+                f"arquivo grande demais para --body-file: {path.name} "
+                f"(máximo {MAX_BODY_FILE_BYTES} bytes)"
+            )
         return read_text(path), None
     except OSError as exc:
         return None, f"não foi possível ler {path}: {exc}"
@@ -90,7 +113,7 @@ def _new(pack, parsed, ctx) -> tuple[bool, dict]:
             missing=missing,
         )
 
-    body, error = _read_body_file(parsed)
+    body, error = _read_body_file(parsed, ctx)
     if error:
         return common.fail(error)
     inline = str(parsed.get("body") or "")

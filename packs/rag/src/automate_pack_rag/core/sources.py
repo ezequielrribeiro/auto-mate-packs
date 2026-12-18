@@ -85,7 +85,7 @@ class Source:
     @property
     def has_index(self) -> bool:
         return os.path.isfile(
-            os.path.join(self.vector_db_dir, "chunks.pkl")
+            os.path.join(self.vector_db_dir, "chunks.json")
         ) and os.path.isfile(os.path.join(self.vector_db_dir, "embeddings.npy"))
 
     def index_metadata(self) -> dict:
@@ -218,7 +218,9 @@ def _build(
     if isinstance(data_value, str) and data_value.strip():
         data = resolve(data_value.strip(), base)
     else:
-        data = os.path.join(workspace(config), "sources", name, "data")
+        # Não cria diretórios aqui: `load_sources` também roda em comandos read
+        # (`/rag list`, `/rag search`). Quem escreve cria o diretório ao gravar.
+        data = os.path.join(workspace(config, create=False), "sources", name, "data")
 
     embedding = _merged(node.get("embedding"), raw.get("embedding"))
     ingestion = _merged(node.get("ingestion"), raw.get("ingestion"))

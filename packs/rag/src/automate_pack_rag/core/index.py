@@ -65,6 +65,7 @@ def _collector(progress: Progress | None) -> tuple[dict, Progress]:
 def _clear_index(source: Source) -> list[str]:
     removed: list[str] = []
     for name in (
+        "chunks.json",
         "chunks.pkl",
         "embeddings.npy",
         "tokenized_corpus.pkl",

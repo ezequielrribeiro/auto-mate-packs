@@ -5,14 +5,62 @@ from __future__ import annotations
 import gc
 import json
 import os
-import pickle
 
 import numpy as np
 from rank_bm25 import BM25Okapi
 
 from .embedding import Embedder, normalize
-from .models import DocumentChunk
+from .models import ChunkMetadata, DocType, DocumentChunk, FileFormat
 from .sources import DEFAULT_DEVICE, DEFAULT_MODEL
+
+# Índice persistido em JSON puro (sem pickle): um arquivo adulterado no
+# diretório da fonte nunca executa código durante `/rag search`.
+CHUNKS_FILE = "chunks.json"
+
+
+def _chunk_to_dict(chunk: DocumentChunk) -> dict:
+    meta = chunk.metadata
+    return {
+        "chunk_id": chunk.chunk_id,
+        "page_content": chunk.page_content,
+        "metadata": {
+            "source": meta.source,
+            "filename": meta.filename,
+            "doc_type": meta.doc_type.value,
+            "format": meta.format.value,
+            "chunk_index": meta.chunk_index,
+            "page_number": meta.page_number,
+            "headers": dict(meta.headers) if meta.headers else None,
+        },
+    }
+
+
+def _chunk_from_dict(data) -> DocumentChunk:
+    if not isinstance(data, dict):
+        raise ValueError("chunk inválido no índice")
+    content = data.get("page_content")
+    meta = data.get("metadata")
+    if not isinstance(content, str) or not isinstance(meta, dict):
+        raise ValueError("chunk inválido no índice")
+    headers = meta.get("headers")
+    page = meta.get("page_number")
+    return DocumentChunk(
+        chunk_id=str(data.get("chunk_id") or ""),
+        page_content=content,
+        metadata=ChunkMetadata(
+            source=str(meta.get("source") or ""),
+            filename=str(meta.get("filename") or ""),
+            doc_type=DocType(str(meta.get("doc_type") or "user")),
+            format=FileFormat(str(meta.get("format") or "markdown")),
+            chunk_index=int(meta.get("chunk_index") or 0),
+            page_number=int(page) if page is not None else None,
+            headers=(
+                {str(key): str(value) for key, value in headers.items()}
+                if isinstance(headers, dict)
+                else None
+            ),
+        ),
+    )
 
 
 def _read_metadata(db_dir: str) -> dict:
@@ -28,7 +76,7 @@ def _read_metadata(db_dir: str) -> dict:
 def _load_index(
     db_dir: str, model: str | None = None
 ) -> tuple[list[DocumentChunk], np.ndarray, dict]:
-    chunks_path = os.path.join(db_dir, "chunks.pkl")
+    chunks_path = os.path.join(db_dir, CHUNKS_FILE)
     embeddings_path = os.path.join(db_dir, "embeddings.npy")
     if not os.path.isfile(chunks_path) or not os.path.isfile(embeddings_path):
         raise FileNotFoundError(f"índice incompleto em {db_dir}")
@@ -42,11 +90,16 @@ def _load_index(
             f"índice gerado com o modelo {stored_model!r}; configurado {model!r}"
         )
 
-    with open(chunks_path, "rb") as fh:
-        chunks = pickle.load(fh)
-    embeddings = np.load(embeddings_path)
-    if not isinstance(chunks, list):
-        raise ValueError("chunks.pkl não contém uma lista")
+    try:
+        with open(chunks_path, "r", encoding="utf-8") as fh:
+            raw_chunks = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{CHUNKS_FILE} inválido: {exc}") from exc
+    if not isinstance(raw_chunks, list):
+        raise ValueError(f"{CHUNKS_FILE} não contém uma lista")
+    chunks = [_chunk_from_dict(item) for item in raw_chunks]
+    # allow_pickle=False explícito: embeddings.npy é só array numérico.
+    embeddings = np.load(embeddings_path, allow_pickle=False)
     if embeddings.ndim != 2 or len(chunks) != len(embeddings):
         raise ValueError("chunks e embeddings têm tamanhos diferentes")
 
@@ -201,12 +254,16 @@ class HybridVectorStore:
     def save(self, db_dir: str) -> None:
         os.makedirs(db_dir, exist_ok=True)
 
-        with open(os.path.join(db_dir, "chunks.pkl"), "wb") as fh:
-            pickle.dump(self.chunks, fh)
+        with open(
+            os.path.join(db_dir, CHUNKS_FILE), "w", encoding="utf-8"
+        ) as fh:
+            json.dump(
+                [_chunk_to_dict(chunk) for chunk in self.chunks],
+                fh,
+                ensure_ascii=False,
+            )
         if self.embeddings is not None:
             np.save(os.path.join(db_dir, "embeddings.npy"), self.embeddings)
-        with open(os.path.join(db_dir, "tokenized_corpus.pkl"), "wb") as fh:
-            pickle.dump(self._tokenized_corpus, fh)
 
         metadata = {
             "num_chunks": len(self.chunks),
@@ -226,28 +283,15 @@ class HybridVectorStore:
             chunks, embeddings, _metadata = _load_index(
                 db_dir, self.embedding_model_name
             )
-        except (
-            OSError,
-            ValueError,
-            EOFError,
-            AttributeError,
-            ImportError,
-            pickle.UnpicklingError,
-        ):
+        except (OSError, ValueError, KeyError, TypeError, EOFError, ImportError):
             return False
 
         self.chunks = chunks
         self.embeddings = embeddings
-        tokenized_path = os.path.join(db_dir, "tokenized_corpus.pkl")
-        try:
-            with open(tokenized_path, "rb") as fh:
-                tokenized = pickle.load(fh)
-            if not isinstance(tokenized, list) or len(tokenized) != len(chunks):
-                raise ValueError("tokenized_corpus não confere")
-        except (OSError, ValueError, EOFError, AttributeError, pickle.UnpicklingError):
-            tokenized = [chunk.page_content.lower().split() for chunk in chunks]
-
-        self._tokenized_corpus = tokenized
+        # O corpus tokenizado é derivado dos chunks (não é persistido).
+        self._tokenized_corpus = [
+            chunk.page_content.lower().split() for chunk in chunks
+        ]
         self.bm25 = (
             BM25Okapi(self._tokenized_corpus)
             if self._tokenized_corpus
@@ -259,14 +303,7 @@ class HybridVectorStore:
     def validate(db_dir: str, model: str | None = None) -> bool:
         try:
             _load_index(db_dir, model)
-        except (
-            OSError,
-            ValueError,
-            EOFError,
-            AttributeError,
-            ImportError,
-            pickle.UnpicklingError,
-        ):
+        except (OSError, ValueError, KeyError, TypeError, EOFError, ImportError):
             return False
         return True
 

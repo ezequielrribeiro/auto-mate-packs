@@ -42,7 +42,7 @@ class TaskService:
 
     def _to_paused_if_finished(self, codigo):
         data = load(codigo)
-        state, _, _ = rebuild(data["events"])
+        state, _, _ = rebuild(data.get("events") or [])
 
         if state == TaskState.FINISHED:
             self._unstop(codigo)
@@ -52,7 +52,10 @@ class TaskService:
 
     def _unstop(self, codigo):
         data = load(codigo)
-        events = data["events"]
+        events = data.setdefault("events", [])
+        if not isinstance(events, list):
+            events = []
+            data["events"] = events
 
         for i in range(len(events) - 1, -1, -1):
             if events[i]["type"] == "stopped":
@@ -73,13 +76,18 @@ class TaskService:
 
     def report(self, codigo):
         data = load(codigo)
-        report = build_report(data["events"])
+        report = build_report(data.get("events") or [])
         return report
 
     def list_all(self):
         tasks = []
         for codigo, data in list_all().items():
-            state, total, last_start = rebuild(data["events"])
+            if not isinstance(data, dict):
+                continue
+            events = data.get("events")
+            if not isinstance(events, list):
+                events = []
+            state, total, last_start = rebuild(events)
             if state == TaskState.RUNNING and last_start:
                 total += datetime.now() - last_start
             tasks.append({

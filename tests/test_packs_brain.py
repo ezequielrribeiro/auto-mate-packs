@@ -468,3 +468,17 @@ def test_checkpoint_uses_git_when_available(env):
     payload = _json(env, "checkpoint", "--summary", "com git", "--from-git")
     assert payload["git"]["commit"]
     assert "alterado.txt" in payload["touches"]
+
+def test_note_body_file_confina_ao_cwd_e_store(env):
+    outside = env.tmp / "fora.txt"
+    outside.write_text("segredo", encoding="utf-8")
+    ok, data, _ = _run(env, "note", "new", "--title", "x", "--body-file", str(outside))
+    assert ok is False
+    assert "fora das ra" in data["error"]
+
+    inside = env.cwd / "corpo.md"
+    inside.write_text("corpo valido", encoding="utf-8")
+    created = _json(env, "note", "new", "--title", "ok", "--body-file", str(inside))
+    ok, data, _ = _run(env, "note", "show", "--id", created["id"], "--json")
+    assert ok is True
+    assert "corpo valido" in json.dumps(data, ensure_ascii=False)

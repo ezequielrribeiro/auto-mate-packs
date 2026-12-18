@@ -244,7 +244,16 @@ def handle(ctx, params):
         )
 
     base = str(params.get("base") or "HEAD~1").strip()
-    check = _git(repo, "rev-parse", "--verify", f"{base}^{{commit}}")
+    if not base or base.startswith("-"):
+        return TaskResult(
+            False,
+            f"base inválida: {base!r} (informe uma ref git, sem começar por '-')",
+            exit_code=2,
+            status="denied",
+        )
+    check = _git(
+        repo, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"
+    )
     if check.exit_code != 0:
         return TaskResult(
             False,
@@ -253,7 +262,7 @@ def handle(ctx, params):
             exit_code=2,
         )
 
-    diff = _git(repo, "diff", "-U0", "--no-color", f"{base}...HEAD")
+    diff = _git(repo, "diff", "-U0", "--no-color", f"{base}...HEAD", "--")
     if diff.timed_out:
         return TaskResult(False, "git diff: timeout", exit_code=124, status="timeout")
     if diff.exit_code != 0:

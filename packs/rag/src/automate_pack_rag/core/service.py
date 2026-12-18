@@ -34,7 +34,7 @@ def search_payload(query, used, routed, results) -> dict:
 
 def _index_mtime(source: Source) -> int:
     values = []
-    for name in ("chunks.pkl", "embeddings.npy", "metadata.json"):
+    for name in ("chunks.json", "embeddings.npy", "metadata.json"):
         try:
             values.append(
                 os.stat(os.path.join(source.vector_db_dir, name)).st_mtime_ns
@@ -57,7 +57,7 @@ class RAGSearchService:
         return self._store
 
     def ensure_loaded(self) -> None:
-        chunks_path = os.path.join(self.source.vector_db_dir, "chunks.pkl")
+        chunks_path = os.path.join(self.source.vector_db_dir, "chunks.json")
         if not os.path.isfile(chunks_path):
             raise IndexNotLoadedError(
                 f"índice ausente em {self.source.vector_db_dir}; rode "

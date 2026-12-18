@@ -249,7 +249,7 @@ def test_config_info_includes_profile_and_skeleton(tmp_path, monkeypatch):
     assert "capabilities" not in info
 
 
-def test_projects_lists_the_declared_ones(tmp_path):
+def test_projects_lists_the_declared_ones(tmp_path, monkeypatch):
     import json
 
     path = tmp_path / "cfg.json"
@@ -267,6 +267,7 @@ def test_projects_lists_the_declared_ones(tmp_path):
         ),
         encoding="utf-8",
     )
+    monkeypatch.chdir(tmp_path)
 
     result = ops.projects(str(path))
 
@@ -274,6 +275,21 @@ def test_projects_lists_the_declared_ones(tmp_path):
     assert "1 projeto(s)" in result.summary
     assert "* cli: repo-cli" in result.details
     assert "workspace:" in result.details
+
+
+def test_projects_rejects_config_outside_allowed_roots(tmp_path):
+    import json
+
+    path = tmp_path / "fora.json"
+    path.write_text(
+        json.dumps({"mapper": {"projects": {"cli": {}}}}), encoding="utf-8"
+    )
+
+    result = ops.projects(str(path))
+
+    assert result.success is False
+    assert result.status == "denied"
+    assert "fora das raízes permitidas" in result.summary
 
 
 def test_write_config_preserves_declared_projects(tmp_path, monkeypatch):

@@ -499,3 +499,56 @@ def test_mapper_budget_uses_the_base_rag_priority():
     assert "## Mapa" in text
     assert "## RAG" not in text
     assert "rag:docs: omitido" in "\n".join(usage)
+
+def test_import_tickets_ignores_attachment_outside_base(tmp_path, monkeypatch):
+    from automate_pack_rag.core import ingest
+
+    source = _source(tmp_path, monkeypatch)
+    secret = tmp_path / "segredo.pdf"
+    secret.write_bytes(b"%PDF-1.4 segredo")
+    tickets = tmp_path / "tickets"
+    tickets.mkdir()
+    (tickets / "ok.pdf").write_bytes(b"%PDF-1.4 ok")
+    (tickets / "tickets.json").write_text(
+        json.dumps(
+            [
+                {
+                    "id": "T-1",
+                    "titulo": "x",
+                    "anexos": [str(secret), "ok.pdf", "../segredo.pdf"],
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = ingest.import_files(source, str(tickets), "tickets")
+
+    assert result.tickets == 1
+    dest = (
+        tmp_path
+        / "data"
+        / "raw"
+        / "support"
+        / "docs"
+        / "tickets"
+        / "anexos"
+    )
+    names = sorted(p.name for p in dest.iterdir()) if dest.is_dir() else []
+    assert names == ["ok.pdf"]
+
+
+def test_load_sources_nao_cria_workspace(tmp_path, monkeypatch):
+    config = tmp_path / "automate.json"
+    monkeypatch.setenv("AUTOMATE_CONFIG", str(config))
+    monkeypatch.setenv("AUTOMATE_HOME", str(tmp_path / "home"))
+    config.write_text(
+        json.dumps({"rag": {"default": "docs", "sources": {"docs": {}}}}),
+        encoding="utf-8",
+    )
+
+    loaded = rag_sources.load_sources()
+
+    assert "docs" in loaded
+    ws = tmp_path / "home" / "workspace" / "rag"
+    assert not ws.exists()

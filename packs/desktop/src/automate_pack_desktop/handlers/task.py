@@ -13,8 +13,12 @@ def run(pack, parsed):
     action = parsed.action
 
     if action == "list":
-        service = TaskService()
-        tasks = service.list_all()
+        try:
+            service = TaskService()
+            tasks = service.list_all()
+        except Exception as exc:  # noqa: BLE001 - tasks.json corrompido etc.
+            print(f"[ERRO] {exc}")
+            return False, {"error": str(exc)}
 
         if not tasks:
             print("Nenhuma task cadastrada.")
@@ -29,9 +33,12 @@ def run(pack, parsed):
 
     if action == "report":
         codigo = parsed["code"]
-        service = TaskService()
-
-        report = service.report(codigo)
+        try:
+            service = TaskService()
+            report = service.report(codigo)
+        except Exception as exc:  # noqa: BLE001 - task ausente/arquivo inválido
+            print(f"[ERRO] {exc}")
+            return False, {"error": str(exc)}
         _print_report(report)
         return True, {"report": report}
 
