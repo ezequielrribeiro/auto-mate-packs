@@ -200,7 +200,11 @@ def pid_command(pid: int) -> str:
 
 
 def _is_watcher_process(pid: int) -> bool:
-    return "watcher_core.daemon" in pid_command(pid)
+    command = pid_command(pid)
+    return any(
+        marker in command
+        for marker in ("automate_pack_watcher.core.daemon", "watcher_core.daemon")
+    )
 
 
 def _kill(pid: int) -> bool:

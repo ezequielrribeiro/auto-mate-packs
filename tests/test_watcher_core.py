@@ -458,3 +458,14 @@ def test_observer_state_round_trip():
     restored = state.ObserverState.from_dict(original.to_dict())
 
     assert restored == original
+
+
+def test_is_watcher_process_recognizes_real_daemon_module(monkeypatch):
+    from automate_pack_watcher.core import process
+
+    real = "python -m automate_pack_watcher.core.daemon --spec x.json"
+    monkeypatch.setattr(process, "pid_command", lambda pid: real)
+    assert process._is_watcher_process(4242) is True
+
+    monkeypatch.setattr(process, "pid_command", lambda pid: "notepad.exe")
+    assert process._is_watcher_process(4242) is False
