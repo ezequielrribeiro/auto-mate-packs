@@ -257,5 +257,9 @@ class Executor:
             node = redact.get_policy(self.config)
             safe, _stats = redact.redact_text(text, node)
             return safe
-        except Exception:  # noqa: BLE001 - redact nunca derruba a execução
-            return text
+        except Exception:  # noqa: BLE001 - falha fechada: nunca devolve cru
+            try:
+                safe, _stats = redact.redact_text(text, redact.RedactPolicy())
+                return safe
+            except Exception:  # noqa: BLE001
+                return "[saída omitida: falha ao aplicar redact]"
