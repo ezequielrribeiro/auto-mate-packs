@@ -47,6 +47,42 @@ def test_write_default_config_keeps_existing_unless_forced(tmp_path):
     ].endswith("/workspace")
 
 
+def test_write_config_script_runs_in_installed_layout_without_pythonpath(tmp_path):
+    import json
+    import os
+    import shutil
+    import subprocess
+    import sys
+
+    repo = Path(__file__).resolve().parents[2]
+    source = repo / "packs" / "mapper" / "src" / "automate_pack_mapper"
+    installed = tmp_path / "packs" / "mapper" / "automate_pack_mapper"
+    shutil.copytree(source, installed)
+    script = installed / "scripts" / "write_config.py"
+
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"MAPPER_CONFIG", "AUTOMATE_CONFIG", "PYTHONPATH"}
+    }
+    env["PYTHONPATH"] = str(repo.parent / "auto-mate" / "src")
+    env["AUTOMATE_HOME"] = str(tmp_path / "home")
+
+    # -S ignora site-packages/.pth: imita o Python do CLI sem o pacote no path.
+    result = subprocess.run(
+        [sys.executable, "-S", str(script)],
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+    )
+
+    assert result.returncode == 0, result.stderr
+    local = tmp_path / "home" / "automate.local.json"
+    data = json.loads(local.read_text(encoding="utf-8"))
+    assert data["mapper"]["workspace"].endswith("/workspace/mapper")
+
+
 def test_resolve_config_uses_env(tmp_path, monkeypatch):
     config = tmp_path / "custom.yaml"
     config.write_text("workspace: ws\n", encoding="utf-8")

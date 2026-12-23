@@ -13,9 +13,11 @@ import sys
 from pathlib import Path
 
 PLUGIN_ROOT = Path(__file__).resolve().parents[1]
-for _path in (PLUGIN_ROOT,):
-    if str(_path) not in sys.path:
-        sys.path.insert(0, str(_path))
+# O pai do pacote (packs/mapper no instalado, packs/mapper/src no checkout) é
+# quem torna `automate_pack_mapper` importável no Python do CLI.
+_PACK_ROOT = Path(__file__).resolve().parents[2]
+if str(_PACK_ROOT) not in sys.path:
+    sys.path.insert(0, str(_PACK_ROOT))
 
 # Checkout/portátil: o núcleo fica em <root>/src. No pip o pacote já importa.
 for _parent in Path(__file__).resolve().parents:
@@ -25,7 +27,7 @@ for _parent in Path(__file__).resolve().parents:
             sys.path.insert(0, str(_candidate))
         break
 
-from config_template import write_default_config  # noqa: E402
+from automate_pack_mapper.config_template import write_default_config  # noqa: E402
 
 
 def main() -> int:
