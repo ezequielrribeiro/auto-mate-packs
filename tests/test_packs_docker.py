@@ -57,6 +57,28 @@ def test_docker_env_list_reads_the_config(executor, tmp_path, monkeypatch):
     assert "Ambientes disponíveis" in output
 
 
+def test_docker_env_mixed_case_name_is_accepted(tmp_path, monkeypatch):
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text("services: {}\n", encoding="utf-8")
+    config = tmp_path / "automate.json"
+    monkeypatch.setenv("AUTOMATE_CONFIG", str(config))
+    config.write_text(
+        json.dumps({"docker": {"environments": {"Meu-Projeto": str(compose)}}}),
+        encoding="utf-8",
+    )
+    from automate_pack_docker.handlers import env
+
+    calls = []
+    monkeypatch.setattr(env, "_run_compose", lambda argv: calls.append(argv) or True)
+    executor = build_executor()
+
+    ok, data, _ = _run(executor, "/docker env start --env Meu-Projeto")
+
+    assert ok is True
+    assert data["ok"] == ["meu-projeto"]
+    assert calls and str(compose) in calls[0]
+
+
 def test_docker_env_empty_suggests_init(tmp_path, monkeypatch):
     config = tmp_path / "automate.json"
     monkeypatch.setenv("AUTOMATE_CONFIG", str(config))

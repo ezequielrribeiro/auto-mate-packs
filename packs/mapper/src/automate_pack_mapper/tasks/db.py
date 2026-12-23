@@ -1329,13 +1329,21 @@ def handle_query(ctx, params):
         return TaskResult(False, problem, exit_code=2, status="denied")
 
     limit = as_int(params.get("limit"), 50)
+    if limit <= 0:
+        limit = 50
     query = str(sql).strip().rstrip(";")
-    if (
-        isinstance(statements[0], exp.Select)
-        and dialect in ("mysql", "mariadb", "postgres")
-        and "limit" not in query.lower()
-    ):
-        query = f"{query} LIMIT {limit}"
+    if dialect in ("mysql", "mariadb", "postgres"):
+        parts = []
+        for stmt in statements:
+            text = (
+                query
+                if len(statements) == 1
+                else stmt.sql(dialect=dialect).strip().rstrip(";")
+            )
+            if isinstance(stmt, exp.Select) and stmt.args.get("limit") is None:
+                text = f"{text} LIMIT {limit}"
+            parts.append(text)
+        query = "; ".join(parts)
 
     try:
         rows_entry = (

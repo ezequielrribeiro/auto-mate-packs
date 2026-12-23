@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, replace
 from typing import Callable
 
-from .incremental import save_manifest
+from .incremental import current_hashes, save_manifest
 from .lock import index_lock
 from .sources import RagConfigError, Source
 
@@ -30,6 +30,7 @@ class IngestResult:
     chunks: int = 0
     changed: int = 0
     removed: int = 0
+    failed: int = 0
     seconds: float = 0.0
 
 
@@ -92,6 +93,7 @@ def _full_ingest(source: Source, progress: Progress | None = None) -> IngestResu
 
     start = time.perf_counter()
     counts, collector = _collector(progress)
+    failures: list[str] = []
     chunks = run_ingestion(
         raw_dir=source.raw_dir,
         processed_dir=source.processed_dir,
@@ -99,14 +101,20 @@ def _full_ingest(source: Source, progress: Progress | None = None) -> IngestResu
         chunk_overlap=source.chunk_overlap,
         table_max_size=source.table_max_size,
         progress=collector,
+        failures=failures,
     )
     if not chunks:
         _clear_index(source)
+        hashes = current_hashes(source.raw_dir)
+        for path in failures:
+            hashes.pop(path, None)
+        save_manifest(source.processed_dir, hashes)
         return IngestResult(
             source=source.name,
             mode="full",
             files=counts["total"],
             chunks=0,
+            failed=len(failures),
             seconds=time.perf_counter() - start,
         )
 
@@ -119,14 +127,16 @@ def _full_ingest(source: Source, progress: Progress | None = None) -> IngestResu
     except (ImportError, OSError, ValueError, RuntimeError) as exc:
         raise _model_error(exc) from exc
 
-    from .incremental import current_hashes
-
-    save_manifest(source.processed_dir, current_hashes(source.raw_dir))
+    hashes = current_hashes(source.raw_dir)
+    for path in failures:
+        hashes.pop(path, None)
+    save_manifest(source.processed_dir, hashes)
     return IngestResult(
         source=source.name,
         mode="full",
         files=counts["total"],
         chunks=len(chunks),
+        failed=len(failures),
         seconds=time.perf_counter() - start,
     )
 
@@ -153,11 +163,11 @@ def _incremental(source: Source, progress: Progress | None) -> IngestResult:
             seconds=time.perf_counter() - start,
         )
 
+    failures: list[str] = []
     try:
         store = _store(source)
         if not store.load(source.vector_db_dir):
             return _full_ingest(source, progress)
-        store.remove_sources(set(changed) | set(removed))
         _counts, collector = _collector(progress)
         chunks = run_ingestion_for_files(
             changed,
@@ -166,7 +176,10 @@ def _incremental(source: Source, progress: Progress | None) -> IngestResult:
             chunk_overlap=source.chunk_overlap,
             table_max_size=source.table_max_size,
             progress=collector,
+            failures=failures,
         )
+        failed = set(failures)
+        store.remove_sources((set(changed) | set(removed)) - failed)
         store.add_documents(chunks)
         store.save(source.vector_db_dir)
     except RagConfigError:
@@ -175,7 +188,10 @@ def _incremental(source: Source, progress: Progress | None) -> IngestResult:
         raise _model_error(exc) from exc
 
     _write_chunks_json(source.processed_dir, store.chunks)
-    save_manifest(source.processed_dir, current)
+    save_manifest(
+        source.processed_dir,
+        {path: meta for path, meta in current.items() if path not in failed},
+    )
     return IngestResult(
         source=source.name,
         mode="incremental",
@@ -183,6 +199,7 @@ def _incremental(source: Source, progress: Progress | None) -> IngestResult:
         chunks=len(store.chunks),
         changed=len(changed),
         removed=len(removed),
+        failed=len(failures),
         seconds=time.perf_counter() - start,
     )
 

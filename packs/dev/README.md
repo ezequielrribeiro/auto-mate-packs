@@ -25,7 +25,10 @@ Task runner no estilo gulp.js (`runfile.py` com `task`, `series`, `parallel`,
 
 `run init` cria um `runfile.py` no diretório atual; `run --task` executa a task
 do runfile mais próximo (`--runfile` força um arquivo) e `--watch` reexecuta a
-cada mudança. `new`/`pack` geram o esqueleto de um pack novo.
+cada mudança. `--watch-background` (sozinho ou com `--watch`) inicia o watch em
+um processo separado, imprime PID e caminho do log (`workspace/dev/watch/`) e
+retorna sem esperar; o watch continua depois que o CLI termina. `new`/`pack`
+geram o esqueleto de um pack novo.
 
 `/pack install` instala o `requirements.txt` do pack. `/dev deps` serve apenas
 para rodar um pack em desenvolvimento fora do store (por exemplo via

@@ -45,7 +45,9 @@ tokenizado do BM25 é derivado dos chunks ao carregar. Índices antigos (com
   não existe mais na origem. Anexos de tickets só são copiados se forem
   caminhos relativos dentro da pasta de origem (caminhos absolutos e `..` são
   ignorados).
-- `ingest` é incremental por hash; `--full` refaz. `list`/`reset` funcionam sem
+- `ingest` é incremental por hash; `--full` refaz. Arquivo que falha ao ler ou
+  chunkar não entra no manifesto (`failed` no resultado), mantém os chunks
+  antigos e é tentado de novo no próximo ingest. `list`/`reset` funcionam sem
   as dependências do motor. `list`/`search` não criam diretórios.
 - `search` usa BM25 + embeddings com RRF e roteamento por domínio. Sem `--json`,
   imprime só o bloco `automate-result` com os trechos renderizados; `--json`

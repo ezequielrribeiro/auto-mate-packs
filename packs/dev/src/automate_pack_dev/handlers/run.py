@@ -126,6 +126,13 @@ def run(pack, argv):
                 }
             return _run_workspaces(argv, options)
 
+        if (
+            options["action"] == "run"
+            and options["watch_background"]
+            and os.environ.get("AUTOMATE_WATCH_CHILD") != "1"
+        ):
+            return _run_watch_background(argv, options)
+
         if options["action"] == "run" and options["subprocess"]:
             if os.environ.get("AUTOMATE_RUN_CHILD") != "1":
                 return _run_subprocess(argv, options)
@@ -264,7 +271,100 @@ def _parse(argv: list[str]) -> dict:
             values["task_options"][key] = not negative
         index += 1
 
+    if values["watch_background"]:
+        values["watch"] = True
     return values
+
+
+def _watch_argv(argv: list[str]) -> list[str]:
+    """Argumentos do filho de watch: sem watch/cwd/subprocess, com --watch."""
+    clean: list[str] = []
+    index = 0
+    while index < len(argv):
+        token = argv[index]
+        if token == "--cwd":
+            index += 2
+            continue
+        if token.startswith("--cwd="):
+            index += 1
+            continue
+        name = token[2:].partition("=")[0] if token.startswith("--") else ""
+        if name in (
+            "watch",
+            "no-watch",
+            "watch-background",
+            "no-watch-background",
+            "subprocess",
+            "no-subprocess",
+        ):
+            index += 1
+            continue
+        clean.append(token)
+        index += 1
+    clean.append("--watch")
+    return clean
+
+
+def _spawn_watch_process(argv: list[str], options: dict) -> dict:
+    """Inicia o watch em processo destacado (sobrevive ao fim do CLI)."""
+    import re
+    import time
+
+    from automate.api import pack_state_dir
+
+    clean = _watch_argv(argv)
+    command = [sys.executable, "-m", "automate", "dev", "run", *clean]
+    task = str(options.get("task") or "task")
+    safe_task = re.sub(r"[^A-Za-z0-9_.-]+", "_", task).strip("._") or "task"
+    log_dir = pack_state_dir("dev") / "watch"
+    log_dir.mkdir(parents=True, exist_ok=True)
+    log_path = log_dir / f"{safe_task}-{os.getpid()}-{int(time.time() * 1000)}.log"
+    env = os.environ.copy()
+    env["AUTOMATE_WATCH_CHILD"] = "1"
+    env.pop("AUTOMATE_RUN_CHILD", None)
+    kwargs = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        kwargs["start_new_session"] = True
+    with log_path.open("ab") as handle:
+        process = subprocess.Popen(
+            command,
+            cwd=str(Path.cwd()),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=handle,
+            stderr=subprocess.STDOUT,
+            close_fds=True,
+            **kwargs,
+        )
+    return {
+        "running": True,
+        "background": True,
+        "pid": process.pid,
+        "log": str(log_path),
+        "tasks": [task],
+    }
+
+
+def _run_watch_background(argv: list[str], options: dict):
+    try:
+        info = _spawn_watch_process(argv, options)
+    except OSError as exc:
+        print(f"[red]falha ao iniciar watch em segundo plano: {exc}[/red]")
+        return False, {"error": str(exc), "task": options["task"]}
+    data = {"task": options["task"], "watch": info}
+    if options["json"]:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print(
+            f"[cyan]watch em segundo plano:[/cyan] PID {info['pid']} "
+            f"(log: {info['log']})"
+        )
+    return True, data
 
 
 def _list_tasks(

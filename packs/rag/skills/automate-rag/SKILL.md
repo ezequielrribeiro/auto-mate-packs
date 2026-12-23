@@ -44,7 +44,9 @@ Formatos aceitos: `.md` e `.pdf`; tickets JSON viram Markdown no `import`
 
 ## Frescor
 
-- `ingest` é incremental por hash; arquivos removidos saem do índice.
+- `ingest` é incremental por hash; arquivos removidos saem do índice. Arquivo
+  que falha não é marcado como indexado (`failed` no resultado): os chunks
+  antigos ficam e ele é tentado de novo no próximo `/rag ingest`.
 - O índice é `chunks.json` + `embeddings.npy` (JSON, sem `pickle`); índice
   ausente/corrompido ou antigo (`chunks.pkl`) → `/rag ingest --source <fonte>`
   (ou `--full`).

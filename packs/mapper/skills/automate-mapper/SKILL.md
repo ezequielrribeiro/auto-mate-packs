@@ -78,7 +78,9 @@ mapeados (nesse caso ele retorna erro de ambiguidade).
 - Parâmetros são as flags CLI (`--kebab-case`); `--project` e `--config` valem
   para todas as tarefas. Em comandos de leitura (`config --get`, `config`,
   `projects`), `--config` só é aceito dentro do cwd, do state dir, da raiz do
-  plugin ou para a config do Auto-Mate.
+  plugin ou para a config do Auto-Mate. Pelo MCP, `--config` em `/mapper` é
+  `destructive` (troca `repo_path`/workspace); não use em leitura sem liberação
+  explícita em `mcp.commands`.
 
 ## Regras
 

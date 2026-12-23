@@ -108,6 +108,18 @@ def test_frontmatter_round_trip_preserves_unknown_keys():
     assert again.body.strip() == "## Contexto\n\ncorpo"
 
 
+def test_frontmatter_quotes_numeric_strings_and_list_commas():
+    data = {
+        "title": "123",
+        "tags": ["a,b", "x", "com]colchete"],
+        "id": "kn-1",
+    }
+
+    again = frontmatter.parse(frontmatter.render(data, "corpo"))
+
+    assert again.data == data
+
+
 def test_store_ids_and_collisions(tmp_path):
     store = Store(tmp_path / "store", "demo")
     store.ensure()

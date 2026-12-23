@@ -66,6 +66,44 @@ def test_full_incremental_noop_remove_and_status(source):
     assert status["vector_db_dir"] == source.vector_db_dir
 
 
+def test_failed_file_is_not_marked_indexed_and_is_retried(source, monkeypatch):
+    from automate_pack_rag.core import pipeline
+    from automate_pack_rag.core.incremental import load_manifest
+
+    good = _manual(source)
+    bad = os.path.join(
+        source.raw_dir, "user", source.prefix, "manuals", "bad.md"
+    )
+    _write(bad, "# Bad\n\nPrimeira tentativa falha.\n")
+    original = pipeline.chunk_file
+    calls = {"bad": 0}
+
+    def flaky(file_path, *args, **kwargs):
+        if os.path.abspath(file_path) == os.path.abspath(bad):
+            calls["bad"] += 1
+            if calls["bad"] == 1:
+                raise RuntimeError("pdf corrompido")
+        return original(file_path, *args, **kwargs)
+
+    monkeypatch.setattr(pipeline, "chunk_file", flaky)
+
+    first = index.ingest(source)
+
+    assert first.mode == "full"
+    assert first.failed == 1
+    manifest = load_manifest(source.processed_dir)["files"]
+    assert good in manifest
+    assert bad not in manifest
+
+    second = index.ingest(source)
+
+    assert second.mode == "incremental"
+    assert second.failed == 0
+    manifest = load_manifest(source.processed_dir)["files"]
+    assert good in manifest and bad in manifest
+    assert calls["bad"] == 2
+
+
 def test_corrupt_index_forces_full_recovery(source):
     _manual(source)
     index.ingest(source)

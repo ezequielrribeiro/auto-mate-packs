@@ -106,6 +106,7 @@ def run_ingestion(
     chunk_overlap: int = 64,
     table_max_size: int = 4000,
     progress: Progress | None = None,
+    failures: list[str] | None = None,
 ) -> list[DocumentChunk]:
     all_chunks: list[DocumentChunk] = []
     stats: dict[str, int] = {"files_processed": 0, "files_skipped": 0, "chunks": 0}
@@ -132,6 +133,8 @@ def run_ingestion(
         except Exception:
             logger.exception("Failed to process %s", file_path)
             stats["files_skipped"] += 1
+            if failures is not None:
+                failures.append(file_path)
         _notify(progress, done, total, len(all_chunks))
 
     _write_chunks_json(processed_dir, all_chunks)
@@ -154,6 +157,7 @@ def run_ingestion_for_files(
     chunk_overlap: int = 64,
     table_max_size: int = 4000,
     progress: Progress | None = None,
+    failures: list[str] | None = None,
 ) -> list[DocumentChunk]:
     """Processa apenas os arquivos informados (ingestão incremental)."""
     mapping = {
@@ -180,6 +184,10 @@ def run_ingestion_for_files(
                 )
             except Exception:
                 logger.exception("Failed to process %s", path)
+                if failures is not None:
+                    failures.append(path)
+        elif failures is not None:
+            failures.append(path)
         _notify(progress, done, total, len(chunks))
 
     return chunks

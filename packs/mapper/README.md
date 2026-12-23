@@ -147,7 +147,8 @@ roda em transação `READ ONLY` (MySQL e PostgreSQL), recusa comentários
 executáveis `/*!...*/` do MySQL, DML/DDL escondidos em CTE (ex.:
 `WITH d AS (DELETE ... RETURNING *) SELECT ...`) e funções de arquivo/lock/espera
 (`pg_read_file`, `lo_import`, `LOAD_FILE`, `SLEEP`, `dblink*`…). `--limit N`
-(padrão 50) limita o resultado quando a consulta não tem `LIMIT`.
+(padrão 50) limita cada `SELECT` sem `LIMIT` no topo do AST (um `LIMIT` dentro de
+subconsulta ou a palavra dentro de string não conta).
 
 ### Segurança de caminhos e flags
 
@@ -183,7 +184,10 @@ Em comandos de **leitura** (`config --get`, `config`, `projects`), `--config` s�
 é aceito para a config do Auto-Mate ou arquivos dentro do diretório atual, do
 state dir ou da raiz do plugin; fora disso o comando responde `denied`
 (`--config fora das raízes permitidas para leitura`). Na escrita (`--set`,
-`install`) e nas tarefas (`run`), `--config` continua livre.
+`install`) e nas tarefas (`run`) pelo CLI, `--config` continua livre. Pelo MCP,
+`--config` em `/mapper` é classificado como `destructive`, porque trocaria o
+`repo_path`/workspace e escaparia das raízes permitidas; libere `/mapper` em
+`mcp.commands` se precisar usar essa opção via agente.
 
 `legacy.repo_path` e o workspace do projeto são **sempre** permitidos por
 `allowed_roots`; raízes extras continuam em `policy.allowed_roots`.

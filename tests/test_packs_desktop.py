@@ -189,3 +189,54 @@ def test_storage_append_event_cria_events_ausente(tmp_path, monkeypatch):
 
     saved = json.loads(db.read_text(encoding="utf-8"))
     assert saved["T-1"]["events"] == [{"type": "started", "at": "agora"}]
+
+
+def test_storage_lock_preserves_events_from_two_processes(tmp_path, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    import time
+
+    from automate_pack_desktop.tasks import storage
+
+    db = tmp_path / "tasks.json"
+    monkeypatch.setattr(storage, "DB_PATH", db)
+    storage.create("T-A")
+    storage.create("T-B")
+    gate = tmp_path / "go"
+    script = (
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        "from automate_pack_desktop.tasks import storage\n"
+        "storage.DB_PATH = Path(sys.argv[1])\n"
+        "codigo, gate = sys.argv[2], Path(sys.argv[3])\n"
+        "while not gate.exists():\n"
+        "    time.sleep(0.01)\n"
+        "for i in range(30):\n"
+        "    storage.append_event(codigo, {'type': 'tick', 'at': str(i)})\n"
+    )
+    procs = [
+        subprocess.Popen([sys.executable, "-c", script, str(db), code, str(gate)])
+        for code in ("T-A", "T-B")
+    ]
+    time.sleep(0.2)
+    gate.write_text("go", encoding="utf-8")
+    for proc in procs:
+        assert proc.wait(timeout=30) == 0
+    saved = json.loads(db.read_text(encoding="utf-8"))
+    assert len(saved["T-A"]["events"]) == 30
+    assert len(saved["T-B"]["events"]) == 30
+    assert (tmp_path / "tasks.json.lock").exists()
+
+
+def test_report_includes_running_segment():
+    from datetime import datetime, timedelta
+
+    from automate_pack_desktop.tasks.domain import TaskState, build_report
+
+    started = datetime.now() - timedelta(hours=2)
+    report = build_report([{"type": "started", "at": started.isoformat()}])
+
+    assert report["total_time"] >= timedelta(hours=1, minutes=59)
+    assert report["session_count"] == 1
+    assert report["sessions"][0] >= timedelta(hours=1, minutes=59)

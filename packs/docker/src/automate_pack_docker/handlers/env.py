@@ -28,8 +28,9 @@ def run(pack, parsed):
     if action == "init":
         return _init(force=parsed["force"])
 
+    lookup = {str(name).lower(): path for name, path in environments.items()}
     envs = [name.lower() for name in parsed["env"]]
-    invalid_envs = [env for env in envs if env not in environments]
+    invalid_envs = [env for env in envs if env not in lookup]
 
     if invalid_envs:
         print(f"[red]Ambientes inválidos: {', '.join(invalid_envs)}[/red]")
@@ -39,7 +40,7 @@ def run(pack, parsed):
     ok = []
     failed = []
     for env in envs:
-        compose_file = environments[env]
+        compose_file = lookup[env]
 
         if not os.path.exists(compose_file):
             print(f"[ERRO] Arquivo não encontrado: {compose_file}")

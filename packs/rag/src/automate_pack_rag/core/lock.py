@@ -67,6 +67,27 @@ def _write_pid(lock_dir: str) -> None:
         fh.write(str(os.getpid()))
 
 
+def _recover_stale(lock_dir: str) -> None:
+    """Remove um lock comprovadamente stale, serializando a limpeza.
+
+    Sem o guard, dois waiters poderiam remover o lock antigo, um criar o novo
+    e o outro apagar esse novo lock antes de criar o seu.
+    """
+    guard = lock_dir + ".guard"
+    try:
+        os.mkdir(guard)
+    except FileExistsError:
+        if _stale(guard):
+            shutil.rmtree(guard, ignore_errors=True)
+        return
+    try:
+        _write_pid(guard)
+        if _stale(lock_dir):
+            shutil.rmtree(lock_dir, ignore_errors=True)
+    finally:
+        shutil.rmtree(guard, ignore_errors=True)
+
+
 @contextmanager
 def index_lock(source: Source, timeout: float = 30.0):
     os.makedirs(source.data, exist_ok=True)
@@ -79,7 +100,7 @@ def index_lock(source: Source, timeout: float = 30.0):
             break
         except FileExistsError:
             if _stale(lock_dir):
-                shutil.rmtree(lock_dir, ignore_errors=True)
+                _recover_stale(lock_dir)
                 continue
             if time.monotonic() >= deadline:
                 raise RagConfigError(

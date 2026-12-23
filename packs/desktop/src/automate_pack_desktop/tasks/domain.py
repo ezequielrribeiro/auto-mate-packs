@@ -78,6 +78,11 @@ def build_report(events):
                 sessions.append(duration)
                 current_start = None
 
+    if state == TaskState.RUNNING and current_start is not None:
+        duration = datetime.now() - current_start
+        total += duration
+        sessions.append(duration)
+
     return {
         "total_time": total,
         "sessions": sessions,

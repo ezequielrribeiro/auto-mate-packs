@@ -222,6 +222,7 @@ def dump(value) -> str:
     needs_quotes = (
         text != text.strip()
         or text.lower() in _RESERVED
+        or bool(_INT_RE.match(text))
         or not _SAFE_RE.match(text)
         or ": " in text
         or " #" in text
@@ -230,6 +231,13 @@ def dump(value) -> str:
     if needs_quotes:
         return json.dumps(text, ensure_ascii=False)
     return text
+
+
+def _dump_flow(value) -> str:
+    """Item de lista inline: vírgula/colchetes quebrariam o fluxo YAML."""
+    if isinstance(value, str) and any(char in value for char in ",[]"):
+        return json.dumps(value, ensure_ascii=False)
+    return dump(value)
 
 
 def _emit_mapping(data: dict, indent: int = 0) -> list[str]:
@@ -244,7 +252,7 @@ def _emit_mapping(data: dict, indent: int = 0) -> list[str]:
             lines.extend(_emit_mapping(value, indent + 2))
         elif isinstance(value, (list, tuple)):
             lines.append(
-                f"{pad}{key}: [{', '.join(dump(item) for item in value)}]"
+                f"{pad}{key}: [{', '.join(_dump_flow(item) for item in value)}]"
             )
         else:
             lines.append(f"{pad}{key}: {dump(value)}")

@@ -2,12 +2,60 @@ import json
 import os
 import tempfile
 import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from automate import paths
 
 DB_PATH = paths.pack_state_dir("desktop") / "tasks.json"
 _LOCK = threading.RLock()
+
+
+@contextmanager
+def _file_lock():
+    """Lock entre processos: cada janela de task roda no seu próprio processo."""
+    path = DB_PATH.with_name(DB_PATH.name + ".lock")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "a+b")
+    locked = False
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    locked = True
+                    break
+                except OSError:
+                    time.sleep(0.05)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+            locked = True
+        yield
+    finally:
+        if locked:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        handle.close()
 
 
 class StorageError(RuntimeError):
@@ -57,21 +105,23 @@ def load(codigo: str) -> dict:
 
 
 def save(codigo: str, data: dict):
-    with _LOCK:
+    with _LOCK, _file_lock():
         db = _load_db()
         db[codigo] = data
         _save_db(db)
 
 
 def append_event(codigo: str, event: dict):
-    with _LOCK:
+    with _LOCK, _file_lock():
         data = load(codigo)
         events = data.get("events")
         if not isinstance(events, list):
             events = []
             data["events"] = events
         events.append(event)
-        save(codigo, data)
+        db = _load_db()
+        db[codigo] = data
+        _save_db(db)
 
 
 def list_all() -> dict:
@@ -83,7 +133,7 @@ def exists(codigo: str) -> bool:
 
 
 def create(codigo: str):
-    with _LOCK:
+    with _LOCK, _file_lock():
         db = _load_db()
         if codigo in db:
             raise StorageError("Task já existe")

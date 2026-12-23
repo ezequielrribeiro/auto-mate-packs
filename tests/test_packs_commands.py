@@ -114,26 +114,84 @@ def test_dev_run_executes_a_task(executor, tmp_path, monkeypatch):
     assert data["task"] == "harmless"
 
 
-def test_dev_run_watch_flag(executor, tmp_path, monkeypatch):
+def test_dev_run_watch_flag_spawns_background_child(executor, tmp_path, monkeypatch):
+    from automate_pack_dev.handlers import run as dev_run
+
     (tmp_path / "runfile.py").write_text(
         "from automate.run import task\n\n\n@task\ndef harmless():\n    return 'ok'\n",
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
+    spawned = []
 
-    try:
-        ok, data, _ = _run(
-            executor, "/dev run --task harmless --watch --watch-background"
-        )
+    def fake_spawn(argv, options):
+        spawned.append((list(argv), dict(options)))
+        return {
+            "running": True,
+            "background": True,
+            "pid": 4321,
+            "log": str(tmp_path / "watch.log"),
+            "tasks": [options["task"]],
+        }
 
-        assert ok is True
-        assert data["task"] == "harmless"
-        assert data["watch"]["running"] is True
-        assert data["watch"]["tasks"] == ["harmless"]
-    finally:
-        from automate.run.watcher import stop_all
+    monkeypatch.setattr(dev_run, "_spawn_watch_process", fake_spawn)
 
-        stop_all()
+    ok, data, _ = _run(
+        executor, "/dev run --task harmless --watch --watch-background"
+    )
+
+    assert ok is True
+    assert data["task"] == "harmless"
+    assert data["watch"]["running"] is True
+    assert data["watch"]["tasks"] == ["harmless"]
+    assert spawned and "--watch-background" in spawned[0][0]
+
+
+def test_dev_watch_child_command_is_detached(tmp_path, monkeypatch):
+    import os
+
+    from automate_pack_dev.handlers import run as dev_run
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AUTOMATE_HOME", str(tmp_path))
+    captured = {}
+
+    class FakeProcess:
+        pid = 4321
+
+    def fake_popen(command, **kwargs):
+        captured["command"] = command
+        captured["kwargs"] = kwargs
+        return FakeProcess()
+
+    monkeypatch.setattr(dev_run.subprocess, "Popen", fake_popen)
+
+    argv = [
+        "--task", "build", "--cwd", "sub", "--subprocess",
+        "--watch-background", "--watch=false", "--option", "a=b",
+    ]
+    info = dev_run._spawn_watch_process(argv, {"task": "build"})
+
+    command = captured["command"]
+    assert "--watch" in command
+    assert "--watch-background" not in command
+    assert "--watch=false" not in command
+    assert "--subprocess" not in command
+    assert "--cwd" not in command and "sub" not in command
+    assert "a=b" in command
+    assert captured["kwargs"]["stdin"] is dev_run.subprocess.DEVNULL
+    if os.name == "nt":
+        assert captured["kwargs"]["creationflags"] & dev_run.subprocess.DETACHED_PROCESS
+    else:
+        assert captured["kwargs"]["start_new_session"] is True
+    assert info["running"] is True and info["pid"] == 4321
+    assert os.path.isfile(info["log"])
+
+
+def test_dev_parse_watch_background_implies_watch():
+    from automate_pack_dev.handlers.run import _parse
+
+    assert _parse(["--task", "x", "--watch-background"])["watch"] is True
 
 
 def test_dev_run_rejects_positional_task(executor):

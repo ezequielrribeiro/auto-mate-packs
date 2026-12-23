@@ -146,6 +146,38 @@ def test_db_query_blocks_dangerous_functions(tmp_path):
         assert result.success is False and result.status == "denied", sql
 
 
+def test_db_query_limit_checks_ast_not_substring(tmp_path, monkeypatch):
+    from automate_pack_mapper.core.runner import ProcessResult
+
+    ctx = _live_ctx(tmp_path)
+    captured = []
+
+    def fake_run(cmd, timeout=60, **kwargs):
+        captured.append(cmd)
+        return ProcessResult(0, "1\n", "")
+
+    monkeypatch.setattr(db, "run_process", fake_run)
+
+    def script_for(sql, limit=7):
+        captured.clear()
+        result = db.handle_query(ctx, {"sql": sql, "limit": limit})
+        assert result.success, result.details
+        return next(part for part in captured[-1] if "START TRANSACTION" in part)
+
+    subquery = "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u LIMIT 1)"
+    assert "LIMIT 7; ROLLBACK;" in script_for(subquery)
+
+    literal = "SELECT 'sem limit' AS x FROM t"
+    assert "LIMIT 7; ROLLBACK;" in script_for(literal)
+
+    own = "SELECT * FROM t LIMIT 3"
+    script = script_for(own)
+    assert "LIMIT 3; ROLLBACK;" in script
+    assert "LIMIT 7" not in script
+
+    assert "LIMIT 7; ROLLBACK;" in script_for("SELECT 1; SELECT 2")
+
+
 def test_db_query_uses_read_only_session(tmp_path, monkeypatch):
     from automate_pack_mapper.core.runner import ProcessResult
 

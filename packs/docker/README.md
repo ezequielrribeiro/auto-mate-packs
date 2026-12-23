@@ -35,4 +35,6 @@ de logs. O pack é `automate_pack_docker` e exige o Docker Desktop em execução
 ```
 
 `docker.environments` mapeia nome → caminho absoluto do `docker-compose.yml`.
-`/docker env init` grava um exemplo em `automate.local.json`.
+`/docker env init` grava um exemplo em `automate.local.json`. Os nomes de
+ambiente em `--env` não diferenciam maiúsculas/minúsculas (`Meu-Projeto` e
+`meu-projeto` encontram a mesma entrada).

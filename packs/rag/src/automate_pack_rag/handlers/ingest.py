@@ -75,7 +75,7 @@ def run(pack, parsed):
             f"[green]{source.name}:[/green] modo={result.mode} "
             f"arquivos={result.files} chunks={result.chunks} "
             f"changed={result.changed} removed={result.removed} "
-            f"{result.seconds:.1f}s"
+            f"failed={result.failed} {result.seconds:.1f}s"
         )
         results.append(asdict(result))
 
