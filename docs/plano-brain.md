@@ -340,6 +340,11 @@ Regras:
                       [--limit N] [--project NOME] [--json]
                   show --id kn-0001 | --title "..."
                       [--full] [--project NOME] [--json]
+                  edit --id kn-0001 [--title "..."] [--kind ...]
+                      [--status active|superseded|archived] [--body "..."]
+                      [--body-file CAMINHO] [--tag ...] [--touches ...]
+                      [--related kn-0001] [--pin|--no-pin] [--project NOME] [--json]
+                  delete --id kn-0001 [--yes] [--force] [--project NOME] [--json]
 /brain search     --query "..." [--kind ...] [--tag ...] [--touches ...]
                   [--since AAAA-MM-DD] [--limit N] [--project NOME] [--json]
 /brain links      --id kn-0001 [--project NOME] [--json]
@@ -351,7 +356,7 @@ Regras do manifesto:
 - Tudo é parâmetro nomeado (kebab-case na CLI, snake_case no handler); não há
   argumento posicional — o parser do núcleo rejeita.
 - Todo subcomando tem ao menos uma opção ou ação (exigência do `SubCommand`).
-- `note` usa `Action` para `new|list|show`; `--project` é opção geral do subcomando.
+- `note` usa `Action` para `new|list|show|edit|delete`; `--project` é opção geral do subcomando.
 - Handlers devolvem `(sucesso, dict | None)`; nada de `parse_args` local; Rich é
   escapado em toda saída interpolada.
 - `--json` devolve payload com `schema` (`brain.resume.v1`, `brain.search.v1`, …),

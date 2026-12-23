@@ -69,9 +69,9 @@ def test_pack_registers_the_contract_subcommands(env):
         assert f"/brain {sub}" in usage
 
 
-def test_note_exposes_new_list_show(env):
+def test_note_exposes_actions(env):
     usage = env.executor.execute("/brain note --help")
-    for action in ("new", "list", "show"):
+    for action in ("new", "list", "show", "edit", "delete"):
         assert f"/brain note {action}" in usage
 
 
@@ -287,6 +287,177 @@ def test_note_list_filters_and_orders(env):
     assert payload["notes"][0]["title"] == "ADRs"
 
 
+def test_note_new_with_headings_does_not_duplicate_template(env):
+    body = "## Contexto\n\ntexto\n\n## Decisão\n\n- sim"
+    created = _json(
+        env, "note", "new", "--title", "Com headings", "--kind", "adr", "--body", body
+    )
+    path = env.tmp / "home" / "workspace" / "brain" / "repo" / created["file"]
+    document = frontmatter.parse(path.read_text(encoding="utf-8"))
+    assert document.body.strip("\n") == body
+
+    plain = _json(
+        env, "note", "new", "--title", "Sem headings", "--kind", "runbook", "--body", "texto"
+    )
+    path = env.tmp / "home" / "workspace" / "brain" / "repo" / plain["file"]
+    document = frontmatter.parse(path.read_text(encoding="utf-8"))
+    assert document.body.startswith("## Quando usar\n\ntexto")
+    assert "## Contexto" not in document.body
+
+
+def test_note_edit_updates_fields_and_preserves_unknown_frontmatter(env):
+    first = _json(
+        env,
+        "note",
+        "new",
+        "--title",
+        "Original",
+        "--body",
+        "corpo antigo",
+        "--tag",
+        "a",
+        "--touches",
+        "src/a.py",
+    )
+    second = _json(env, "note", "new", "--title", "Outra")
+    path = env.tmp / "home" / "workspace" / "brain" / "repo" / first["file"]
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("pinned:", "custom_key: mantido\npinned:"),
+        encoding="utf-8",
+    )
+
+    payload = _json(
+        env,
+        "note",
+        "edit",
+        "--id",
+        first["id"],
+        "--title",
+        "Novo título",
+        "--kind",
+        "bug",
+        "--status",
+        "superseded",
+        "--body",
+        "## Contexto\n\nnovo corpo",
+        "--tag",
+        "x,y",
+        "--touches",
+        r"SRC\B.py",
+        "--related",
+        second["id"],
+        "--pin",
+    )
+    assert payload["schema"] == "brain.note.edit.v1"
+    assert set(payload["fields"]) == {
+        "title", "kind", "status", "body", "tags", "touches", "related", "pinned",
+    }
+
+    shown = _json(env, "note", "show", "--id", first["id"])
+    fm = shown["frontmatter"]
+    assert shown["file"] == first["file"]
+    assert path.is_file()
+    assert fm["title"] == "Novo título"
+    assert fm["kind"] == "bug"
+    assert fm["status"] == "superseded"
+    assert fm["tags"] == ["x", "y"]
+    assert fm["touches"] == ["src/b.py"]
+    assert fm["related"] == [second["id"]]
+    assert fm["pinned"] is True
+    assert fm["custom_key"] == "mantido"
+    assert fm["updated"]
+    assert shown["body"] == "## Contexto\n\nnovo corpo"
+
+    unpin = _json(env, "note", "edit", "--id", first["id"], "--no-pin")
+    assert unpin["fields"] == ["pinned"]
+    shown = _json(env, "note", "show", "--id", first["id"])
+    assert shown["frontmatter"]["pinned"] is False
+    assert shown["body"] == "## Contexto\n\nnovo corpo"
+
+
+def test_note_edit_validates_fields_body_file_and_related(env):
+    first = _json(env, "note", "new", "--title", "Base")
+    second = _json(env, "note", "new", "--title", "Outra")
+
+    ok, data, _ = _run(env, "note", "edit", "--title", "x")
+    assert ok is False
+    assert data["kind"] == "missing_required"
+
+    ok, data, _ = _run(env, "note", "edit", "--id", first["id"])
+    assert ok is False
+    assert data["kind"] == "missing_value"
+
+    ok, data, _ = _run(env, "note", "edit", "--id", "kn-9999", "--title", "x")
+    assert ok is False
+    assert "não encontrada" in data["error"]
+
+    ok, data, _ = _run(env, "note", "edit", "--id", first["id"], "--related", "kn-9999")
+    assert ok is False
+    assert "kn-9999" in data["error"]
+
+    ok, data, _ = _run(env, "note", "edit", "--id", first["id"], "--related", first["id"])
+    assert ok is False
+    assert "própria" in data["error"]
+
+    outside = env.tmp / "fora.txt"
+    outside.write_text("segredo", encoding="utf-8")
+    ok, data, _ = _run(env, "note", "edit", "--id", first["id"], "--body-file", str(outside))
+    assert ok is False
+    assert "fora das ra" in data["error"]
+
+    inside = env.cwd / "novo.md"
+    inside.write_text("corpo via file", encoding="utf-8")
+    _json(env, "note", "edit", "--id", first["id"], "--body-file", str(inside))
+    shown = _json(env, "note", "show", "--id", first["id"])
+    assert shown["body"] == "corpo via file"
+
+    ok, data, _ = _run(
+        env, "note", "edit", "--id", first["id"], "--body", "a", "--body-file", str(inside)
+    )
+    assert ok is False
+    assert "exclusivos" in data["error"]
+
+    _json(env, "note", "edit", "--id", first["id"], "--related", second["id"])
+    shown = _json(env, "note", "show", "--id", first["id"])
+    assert shown["frontmatter"]["related"] == [second["id"]]
+
+
+def test_note_delete_requires_yes_and_checks_referrers(env):
+    first = _json(env, "note", "new", "--title", "Base", "--body", "ok")
+    second = _json(env, "note", "new", "--title", "Derivada", "--related", first["id"])
+
+    ok, data, _ = _run(env, "note", "delete", "--id", first["id"])
+    assert ok is False
+    assert data["requires"] == "--yes"
+
+    ok, data, _ = _run(env, "note", "delete", "--id", first["id"], "--yes")
+    assert ok is False
+    assert data["referrers"] == [second["id"]]
+
+    payload = _json(env, "note", "delete", "--id", first["id"], "--yes", "--force")
+    assert payload["schema"] == "brain.note.delete.v1"
+    assert payload["deleted"] is True
+    assert payload["referrers"] == [second["id"]]
+    path = env.tmp / "home" / "workspace" / "brain" / "repo" / first["file"]
+    assert not path.exists()
+
+    report = _json(env, "verify")
+    assert report["ok"] is False
+    assert any("related aponta para id inexistente" in item for item in report["errors"])
+
+    ok, data, _ = _run(env, "note", "delete", "--id", "kn-9999", "--yes")
+    assert ok is False
+    assert "não encontrada" in data["error"]
+
+    _json(env, "note", "delete", "--id", second["id"], "--yes")
+    report = _json(env, "verify")
+    assert report["ok"] is True
+    assert report["stats"]["notes"] == 0
+
+
+
+
+
 # ---------------------------------------------------------------------------
 # search / links / verify
 # ---------------------------------------------------------------------------
@@ -416,6 +587,24 @@ def test_verify_clean_store_is_ok(env):
     report = _json(env, "verify", "--project", "demo")
     assert report["ok"] is True
     assert report["stats"]["notes"] == 1
+
+
+def test_verify_warns_duplicate_headings(env):
+    _json(
+        env,
+        "note",
+        "new",
+        "--title",
+        "Duplicada",
+        "--body",
+        "## Contexto\n\na\n\n## Contexto\n\nb",
+        "--project",
+        "demo",
+    )
+
+    report = _json(env, "verify", "--project", "demo")
+    assert report["ok"] is True
+    assert any("cabeçalho repetido: Contexto" in item for item in report["warnings"])
 
 
 # ---------------------------------------------------------------------------

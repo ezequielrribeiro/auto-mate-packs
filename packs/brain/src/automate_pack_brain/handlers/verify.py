@@ -58,6 +58,17 @@ def run(pack, parsed):
                 seen[note.id] = rel
             if not note.body.strip():
                 warnings.append(f"{rel}: corpo vazio")
+            seen_headings: set[str] = set()
+            repeated: set[str] = set()
+            for line in note.body.splitlines():
+                match = notes.HEADING_RE.match(line)
+                if not match:
+                    continue
+                heading = match.group(1).strip()
+                if heading in seen_headings and heading not in repeated:
+                    warnings.append(f"{rel}: cabeçalho repetido: {heading}")
+                    repeated.add(heading)
+                seen_headings.add(heading)
             if source == "note":
                 if not note.kind:
                     warnings.append(f"{rel}: nota sem kind")

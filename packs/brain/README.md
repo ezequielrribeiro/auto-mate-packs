@@ -41,6 +41,11 @@ privado, porque as notas ficam versionadas.
 /brain note list [--project NOME] [--kind ...] [--tag ...] [--touches ...]...
                  [--since AAAA-MM-DD] [--limit N] [--json]
 /brain note show [--project NOME] [--id kn-0001] [--title "..."] [--full] [--json]
+/brain note edit --id kn-0001 [--project NOME] [--title "..."] [--kind ...]
+                 [--status active|superseded|archived] [--body "..."] [--body-file CAMINHO]
+                 [--tag ...]... [--touches ...]... [--related kn-0001]...
+                 [--pin|--no-pin] [--json]
+/brain note delete --id kn-0001 [--project NOME] [--yes] [--force] [--json]
 /brain search --query "..." [--project NOME] [--kind ...] [--tag ...]
               [--touches ...]... [--since AAAA-MM-DD] [--limit N] [--json]
 /brain links --id kn-0001 [--project NOME] [--json]
@@ -50,8 +55,18 @@ privado, porque as notas ficam versionadas.
 Projeto efetivo: `--project` → `BRAIN_PROJECT` → `.automate.json` mais próximo
 → projeto cujo `repo_path` contém o cwd → `default` → slug do cwd.
 
-`note new --body-file` só lê arquivos dentro do diretório atual ou do store do
-brain (com `realpath`) e até 1 MiB; fora dessas raízes o comando recusa.
+`note new`/`note edit --body-file` só leem arquivos dentro do diretório atual ou
+do store do brain (com `realpath`) e até 1 MiB; fora dessas raízes o comando
+recusa.
+
+`note new` com corpo já contendo headings `## ...` grava o corpo como veio, sem
+injetar o template (evita cabeçalhos repetidos).
+
+`note edit` altera só os campos informados (atualiza `updated`, preserva
+`created` e chaves desconhecidas); `--body`/`--body-file` substituem o corpo
+literalmente; `--tag`, `--touches` e `--related` substituem a lista; título novo
+não renomeia o arquivo. `note delete` exige `--yes` e recusa nota referenciada
+em `related` de outra nota, a menos que use `--force`.
 
 ## Configuração
 

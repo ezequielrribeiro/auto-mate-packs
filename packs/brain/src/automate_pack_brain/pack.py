@@ -31,6 +31,33 @@ TOUCHES = Option(
 )
 SINCE = Option("since", metavar="AAAA-MM-DD", help="Só notas atualizadas desde a data")
 LIMIT = Option("limit", type="int", metavar="n", help="Máximo de itens")
+KIND_EDIT = Option(
+    "kind",
+    choices=("adr", "decision", "concept", "bug", "runbook"),
+    help="Novo kind da nota",
+)
+STATUS_EDIT = Option(
+    "status",
+    choices=("active", "superseded", "archived"),
+    help="Novo status da nota",
+)
+TAGS_SET = Option(
+    "tag", type="list", default=None, metavar="tags", help="Define as tags (substitui)"
+)
+TOUCHES_SET = Option(
+    "touches",
+    type="list",
+    default=None,
+    metavar="caminhos",
+    help="Define os touches (substitui; normalizados)",
+)
+RELATED_SET = Option(
+    "related",
+    type="list",
+    default=None,
+    metavar="kn-0001",
+    help="Define os relacionados (substitui; ids validados)",
+)
 
 PACK = PackManifest(
     COMMAND="brain",
@@ -98,7 +125,7 @@ PACK = PackManifest(
         "note": SubCommand(
             "",
             f"{_HANDLERS}.note:run",
-            "Cria, lista e mostra notas de conhecimento",
+            "Cria, lista, mostra, edita e exclui notas de conhecimento",
             options=(PROJECT, JSON),
             actions=(
                 Action(
@@ -137,6 +164,40 @@ PACK = PackManifest(
                         Option("id", metavar="kn-0001"),
                         Option("title", metavar="texto"),
                         Option("full", type="bool", help="Inclui relações e backlinks"),
+                    ),
+                ),
+                Action(
+                    "edit",
+                    "Edita uma nota existente por id",
+                    options=(
+                        Option("id", required=True, metavar="kn-0001"),
+                        Option("title", metavar="texto", help="Novo título"),
+                        KIND_EDIT,
+                        STATUS_EDIT,
+                        Option("body", metavar="texto", help="Novo corpo (substitui)"),
+                        Option("body-file", type="path", metavar="caminho"),
+                        TAGS_SET,
+                        TOUCHES_SET,
+                        RELATED_SET,
+                        Option(
+                            "pin",
+                            type="bool",
+                            default=None,
+                            help="Fixa a nota (use --no-pin para desfixar)",
+                        ),
+                    ),
+                ),
+                Action(
+                    "delete",
+                    "Exclui uma nota por id (exige --yes)",
+                    options=(
+                        Option("id", required=True, metavar="kn-0001"),
+                        Option("yes", type="bool", help="Confirma a exclusão"),
+                        Option(
+                            "force",
+                            type="bool",
+                            help="Exclui mesmo referenciada em related",
+                        ),
                     ),
                 ),
             ),

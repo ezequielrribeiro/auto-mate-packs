@@ -23,7 +23,9 @@ VS Code e `rg`. O pack funciona sem o `/mapper`, sem `/rag` e sem backend.
    `Próximos passos` e `Bloqueios`; o índice lista as notas sem corpo.
 2. **Conhecimento durável:** `/brain note new --kind adr --title "..." --body "..."`.
 3. **Durante:** `/brain search --query "..."` devolve trechos; `note show --id`
-   devolve a nota inteira.
+   devolve a nota inteira; `note edit --id ...` altera só os campos passados;
+   `note delete --id ... --yes` exclui (recusa se referenciada em `related` sem
+   `--force`).
 4. **Ao encerrar:** `/brain checkpoint --summary "..." --next "..." --blocker "..."`.
    A nota de sessão é gravada com branch/commit/arquivos alterados do git.
 
@@ -31,8 +33,14 @@ VS Code e `rg`. O pack funciona sem o `/mapper`, sem `/rag` e sem backend.
 
 - Nunca edite `brain.json` à mão; `init`/`verify` mantêm o metadado.
 - `checkpoint` e `note new` nunca sobrescrevem: colisão recebe sufixo.
-- `note new --body-file` só aceita arquivo dentro do diretório atual ou do store
-  do brain (até 1 MiB); prefira `--body` para textos curtos.
+- `note new` com corpo que já tem headings `## ...` não injeta o template.
+- `note edit` altera só campos informados; `--body`/`--body-file` substituem o
+  corpo; `--tag`/`--touches`/`--related` substituem a lista; título novo mantém
+  o nome do arquivo.
+- `note delete` exige `--yes`; se outra nota referencia o id em `related`, exige
+  `--force`.
+- `--body-file` (em `new` e `edit`) só aceita arquivo dentro do diretório atual
+  ou do store do brain (até 1 MiB); prefira `--body` para textos curtos.
 - `touches` usam a normalização do `/mapper` (`\`→`/`, minúsculas).
 - Projeto: `--project` → `BRAIN_PROJECT` → `.automate.json` mais próximo →
   `repo_path` que contém o cwd → `default` → slug do cwd.
