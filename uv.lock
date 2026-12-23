@@ -197,7 +197,7 @@ source = { editable = "packs/docker" }
 
 [[package]]
 name = "automate-pack-mapper"
-version = "0.4.3"
+version = "0.4.4"
 source = { editable = "packs/mapper" }
 dependencies = [
     { name = "pyperclip" },
