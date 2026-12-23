@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "automate-pack-brain"
-version = "0.1.3"
+version = "0.1.4"
 description = "Handoff de sessão e notas de conhecimento em Markdown"
 requires-python = ">=3.10"
 dependencies = ["automate"]
